@@ -1,6 +1,5 @@
 # CLAUDE.md — ioBroker.public-holidays
 
-> Gemeinsame ioBroker-Wissensbasis: `../CLAUDE.md` (lokal, nicht im Git). Standards dort, Projekt-Spezifisches hier.
 > Belege, Messungen und Verlauf jeder Entscheidung: `.claude/dev-history.md` (lokal, gitignored).
 
 ## Projekt
@@ -9,18 +8,13 @@
 bewacht `country-count.test.ts`) mit Brückentagen. Schedule-Mode (`allowInit: true`): rechnet bei Start und
 Config-Änderung, js-controller triggert täglich um Mitternacht per Cron, danach `this.stop()`.
 
-- **Version + Changelog:** `io-package.json`; Nutzer-Changelog `README.md` + news (Entwurf in
-  `Entwicklung/.cache/news-next/public-holidays.json`, nie `news.NEXT` im Commit).
 - **GitHub:** https://github.com/krobipd/ioBroker.public-holidays · **npm:** `iobroker.public-holidays` (Zugang
   2026-05-24; Jey-Cee 0.0.x, krobi ab 0.1.0).
 - **Runtime-Deps:** `@iobroker/adapter-core`, `date-holidays` (ISC + CC-BY-SA-3.0). Der deklarierte **Boden** ist das
   Einzige, was eine Installation erreicht; der Release-Lauf hebt date-holidays in Phase C wie jede Abhängigkeit
   (kein Dependabot-Ignore), Wächter `date-holidays-currency.test.ts` (Boden + Karten-Pin), Fix:
   `npm run update:date-holidays`.
-- **Test-Setup:** vitest unter `src/**/*.test.ts`; mocha nur `test/package.js`, `test/integration.js`,
-  `test/inventory.js`. Karten-Suite in `src-admin/` (Flottenform, s. Tests). Gemeinsame Testhilfe `test/helpers.ts`
-  (nicht unter `src/` — dort zählte sie als Produktivcode). `npm run test:inventory` BAUT NICHT — `npm run build` davor.
-- **`@types/node` an `engines.node`-Min gekoppelt** (`^22`).
+- **Test-Setup:** gemeinsame Testhilfe `test/helpers.ts` (nicht unter `src/` — dort zählte sie als Produktivcode).
 
 ## Architektur
 
@@ -50,8 +44,6 @@ src/lib/system-config.ts      → system.config (Land, Sprache, Datumsformat) mi
 src/lib/state-publisher.ts    → je Kalender Ordner + 17 Objekte (Tabelle CALENDAR_OBJECTS) schreiben, nur wenn der gelesene
                                 Baum sie nicht schon trägt; Altbestand räumen; 12 States je Kalender gegen EIN Sammel-Lesen
                                 vergleichen und nur Änderungen schreiben
-src/lib/err-text.ts · known-objects.ts · native-key-migration.ts · object-removal.ts · enum-carry.ts · start-failure.ts (+ Tests)
-                              → Flotten-Master byte-gleich, nie hier ändern
 src/lib/log-text.ts           → oneLine / errLine (Fehlertext auf einer Logzeile)
 src/lib/i18n.ts · types.ts
 src-admin/                    → Admin-8-Karte (Module-Federation-Remote, guiApi 2), zwei Mounts: CalendarsConfig.tsx
@@ -79,7 +71,7 @@ scripts/check-date-holidays.mjs → Entwickler-Werkzeug `npm run update:date-hol
 9. **Leere Typ-Auswahl heißt überall „keine Feiertage"** — nie still „alle".
 10. **Landeserkennung kennt beide Admin-Namenslisten und nennt den Grund, wenn sie scheitert** — der Einrichtungsassistent bis Admin 8.0.14 speichert eigene Namen.
 11. **`I18n.init` zuerst, dann räumt der Flotten-Helfer `migrateNativeKeys` obsolete Einstellungsschlüssel, `repairInstanceObject` nur noch `mode` + `supportedMessages` (auf `null`)** — jede Instanz-Schreibung ist ein Neustart, danach `stop()` + return.
-12. **`supportedMessages.stopInstance` nie ins Manifest** — der Host tötet sonst den laufenden Durchgang; `onUnload` setzt nur den Stopp-Merker (ein Stopp während des Starts ist kein Startfehler, `failStart`) und ruft sofort `callback()`, es gibt nichts abzuwarten.
+12. **`onUnload` setzt nur den Stopp-Merker** — ein Stopp während des Starts ist kein Startfehler (`failStart`); es ruft sofort `callback()`, es gibt nichts abzuwarten.
 13. **Die Objekte jedes Kalenderordners schreibt der Lauf selbst (Manifest ohne `instanceObjects`), und nur wenn der einmal gelesene Baum (`KnownObjects`) sie nicht schon trägt** — die Ordner hängen an den Einstellungen.
 14. **Die Karte schreibt die ganze Kalenderliste in EINER Ganzschreibung (`writeList`)** — `ConfigGeneric.onChange` kopiert `props.data` je Aufruf.
 15. **Ein beim Öffnen verwaister Wert wird gezeigt, nie automatisch geschrieben** — sonst bewaffnet das bloße Öffnen den Speichern-Knopf.
@@ -129,9 +121,6 @@ und next × (name, isHoliday, date, daysUntil `unit: d`) = 12 States, 17 Objekte
 
 ## Tests
 
-Zahlen nie hier festhalten — `npx vitest run` (Wurzel), `npm run test:package`, `npm --prefix src-admin run test`
-sagen sie; der Stand steht in der dev-history.
-
 - **Wurzel-Suite** (`vitest.config.mts`, Flotten-Master): Engine, geteilte Logik gegen echte Daten (`holiday-days`,
   `bridge-days-real-data`, `holiday-shared`), Logtexte (`run-messages`), Landesnamen beider Admin-Listen
   (`country-resolution`), Orchestrierung über einen Stub mit Datenbank-Semantik (`main.test.ts`: die Tests lösen
@@ -147,4 +136,3 @@ sagen sie; der Stand steht in der dev-history.
   nennt den Umzug der zwölf States.
 - **Mutationen:** `Ressourcen/iobroker-entwicklung/mutation-testing/mutations_publicholidays.py` ist HANDGEPFLEGT
   (der Plan ist veraltet, nie `build_mutations.py`); Nadeln auf Flotten-Mastern liegen in `mutations_tooling.py`.
-- **`format:check`** klammert `admin/custom/**` aus (erzeugter Bau), keine `.prettierignore` (W0084/W5048).
