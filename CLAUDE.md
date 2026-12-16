@@ -134,5 +134,5 @@ und next × (name, isHoliday, date, daysUntil `unit: d`) = 12 States, 17 Objekte
 - **Objekt-Inventar** (`test/inventory.js`, Flotten-Vorlage): ein Kalender DE/BY (`de-by-public`); `waitForAdapterWork`
   wartet auf `de-by-public.next.daysUntil > 0`, den Wert, den nur ein vollständiger Lauf mit Land schreibt; `MOVES`
   nennt den Umzug der zwölf States.
-- **Mutationen:** `Ressourcen/iobroker-entwicklung/mutation-testing/mutations_publicholidays.py` ist HANDGEPFLEGT
+- **Mutationen:** die Nadeltabelle `mutations_publicholidays.py` des Flotten-Harness ist HANDGEPFLEGT
   (der Plan ist veraltet, nie `build_mutations.py`); Nadeln auf Flotten-Mastern liegen in `mutations_tooling.py`.
