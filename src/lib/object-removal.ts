@@ -19,8 +19,8 @@
  * came for {@link REPORT_MS}; nothing newly kept, no line — and no timer: a pass that kept nothing ends by itself, so a
  * start that fails after a removal leaves no timer open (`terminate` skips the unload that clears the adapter's timers).
  *
- * A move is no removal: the datapoint lives on under its new id, and the old one goes through the delete the caller
- * hands to `moveWithEnums`/`moveAllWithEnums` (`enum-carry.ts`). Every other delete of an own object goes through
+ * A move is no removal: the datapoint lives on under its new id, and the old one goes through the move of
+ * `moveDatapoints` (`datapoint-move.ts`), or the delete the caller hands it. Every other delete of an own object goes through
  * {@link removeObject} — the release run (consistency level 2) reports one beside it.
  *
  * Fleet master: `Entwicklung/.consistency-master/src/lib/object-removal.ts`. Every adapter carries this file and its test

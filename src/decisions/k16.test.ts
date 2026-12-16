@@ -7,10 +7,7 @@ const events = vi.hoisted(() => [] as string[]);
 vi.mock("@iobroker/adapter-core", async () => {
   const { FakeAdapter } = await import("../lib/adapter-fake.js");
   class StubAdapter extends FakeAdapter {
-    adapterDir = "/adapter";
     registered: string[] = [];
-    stop = vi.fn();
-    supportsFeature = (): boolean => false;
     override on(event: string, listener: (...args: never[]) => unknown): this {
       this.registered.push(event);
       return super.on(event, listener);
@@ -21,13 +18,6 @@ vi.mock("@iobroker/adapter-core", async () => {
         events.push(`instance write ${[...Object.keys(common ?? {}), ...Object.keys(native ?? {})].join(",")}`);
       }
       return super.extendForeignObjectAsync(id, obj);
-    }
-    setState(id: string, state: { val: unknown; ack: boolean }): Promise<void> {
-      this.states.set(this.full(id), { val: state.val, ack: state.ack });
-      return Promise.resolve();
-    }
-    getStatesAsync(): Promise<Record<string, { val: unknown; ack: boolean }>> {
-      return Promise.resolve({});
     }
   }
   return {
@@ -45,7 +35,7 @@ vi.mock("@iobroker/adapter-core", async () => {
 import type { FakeAdapter } from "../lib/adapter-fake";
 import * as mainModule from "../main";
 
-type Stub = FakeAdapter & { registered: string[]; stop: ReturnType<typeof vi.fn> };
+type Stub = FakeAdapter & { registered: string[] };
 
 /**
  * The guard's precondition: what only shows that it can run, never what the rule says.

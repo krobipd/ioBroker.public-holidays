@@ -8,10 +8,7 @@ const events = vi.hoisted(() => [] as string[]);
 vi.mock("@iobroker/adapter-core", async () => {
   const { FakeAdapter } = await import("../lib/adapter-fake.js");
   class StubAdapter extends FakeAdapter {
-    adapterDir = "/adapter";
     registered: string[] = [];
-    stop = vi.fn();
-    supportsFeature = (): boolean => false;
     override on(event: string, listener: (...args: never[]) => unknown): this {
       this.registered.push(event);
       return super.on(event, listener);
@@ -22,13 +19,6 @@ vi.mock("@iobroker/adapter-core", async () => {
         events.push(`instance write ${[...Object.keys(common ?? {}), ...Object.keys(native ?? {})].join(",")}`);
       }
       return super.extendForeignObjectAsync(id, obj);
-    }
-    setState(id: string, state: { val: unknown; ack: boolean }): Promise<void> {
-      this.states.set(this.full(id), { val: state.val, ack: state.ack });
-      return Promise.resolve();
-    }
-    getStatesAsync(): Promise<Record<string, { val: unknown; ack: boolean }>> {
-      return Promise.resolve({});
     }
   }
   return {
@@ -46,7 +36,7 @@ vi.mock("@iobroker/adapter-core", async () => {
 import type { FakeAdapter } from "../lib/adapter-fake";
 import * as mainModule from "../main";
 
-type Stub = FakeAdapter & { registered: string[]; stop: ReturnType<typeof vi.fn> };
+type Stub = FakeAdapter & { registered: string[] };
 
 /**
  * The guard's precondition: what only shows that it can run, never what the rule says.
@@ -68,6 +58,16 @@ function need(ok: unknown, what: string): asserts ok {
  */
 function oneCalendar(settings: Record<string, unknown>): Record<string, unknown> {
   return { calendars: [{ uid: "a1", id: "cal-a", name: "cal-a", nameAuto: false, ...settings }] };
+}
+
+/**
+ * The states of the adapter's own tree; the stop's `alive` write under system.adapter is not one of them.
+ *
+ * @param stub the adapter after its start
+ * @returns the full ids of its own states
+ */
+function ownStates(stub: Stub): string[] {
+  return [...stub.states.keys()].filter(id => id.startsWith(`${stub.namespace}.`));
 }
 
 const SCHEDULE_INSTANCE = { common: { mode: "schedule", schedule: "0 0 * * *" }, native: {} };
@@ -98,8 +98,8 @@ describe("K1 one run a day", () => {
 
   it("K1: a run computes, publishes and then stops the process", async () => {
     const stub = await start(oneCalendar({ country: "AT" }));
-    expect(stub.states.size).toBeGreaterThan(0);
-    expect(stub.stop).toHaveBeenCalledTimes(1);
+    expect(ownStates(stub).length).toBeGreaterThan(0);
+    expect(stub.stops).toHaveLength(1);
   });
 
   it("K1: a daemon instance is moved to the daily schedule", async () => {
