@@ -12,8 +12,9 @@ Config-Änderung, js-controller triggert täglich um Mitternacht per Cron, danac
   2026-05-24; Jey-Cee 0.0.x, krobi ab 0.1.0).
 - **Runtime-Deps:** `@iobroker/adapter-core`, `date-holidays` (ISC + CC-BY-SA-4.0). Der deklarierte **Boden** ist das
   Einzige, was eine Installation erreicht; der Release-Lauf hebt date-holidays in Phase C wie jede Abhängigkeit
-  (kein Dependabot-Ignore), Wächter `date-holidays-currency.test.ts` (Boden + Karten-Pin), Fix:
-  `npm run update:date-holidays`.
+  auf npm `latest` (kein Dependabot-Ignore), Wächter `date-holidays-currency.test.ts` (Boden + Karten-Pin), Fix:
+  `npm run update:date-holidays` — es nimmt die neueste Fassung, deren `engines.node` den eigenen Node-Boden erfüllt.
+  date-holidays 4.x verlangt Node 26 und bricht die CI (engine-strict); bis der Boden dort ist, gilt `release-3`.
 - **Test-Setup:** gemeinsame Testhilfe `test/helpers.ts` (nicht unter `src/` — dort zählte sie als Produktivcode).
 
 ## Architektur
@@ -55,7 +56,7 @@ src-admin/                    → Admin-8-Karte (Module-Federation-Remote, guiAp
                                 eines Kalenders) + Tiers.tsx (die fünf Stufen) + scope-options.ts / exclude-options.ts (pure
                                 Logik auf holiday-shared) + scoped-holidays.ts (eine Gebiets-Konstruktion)
 admin/custom/                 → gebauter Karten-Bau, git-getrackt (`npm run build:admin`)
-scripts/check-date-holidays.mjs → Entwickler-Werkzeug `npm run update:date-holidays` (Wurzel + Karten-Pin + Test + Neubau)
+scripts/check-date-holidays.mjs → Entwickler-Werkzeug `npm run update:date-holidays` (neueste Fassung für den Node-Boden: Wurzel + Karten-Pin + Test + Neubau)
 ```
 
 ## Design-Entscheidungen
