@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Developer tool (`npm run update:date-holidays`): bring the bundled `date-holidays` to npm-latest AND
+// Developer tool (`npm run update:date-holidays`): bring the bundled `date-holidays` to the newest release
+// that runs on the adapter's Node floor AND
 // keep the admin card's bundled copy in lockstep with the runtime's. Not a release hook: the release
 // hook runs AFTER the pre-run proved the tree, so nothing there may change it (fleet rule, round 44).
 // The release run's npm update (phase C) lifts date-holidays like every dependency; when the card's
@@ -8,9 +9,13 @@
 // date-holidays ships holiday DATA (new countries, changed dates, corrected classifications) in
 // every kind of release, so a release that ships an older copy ships wrong holidays.
 //
-// Currency (krobi 2026-09-04: "immer die aktuelle Release-Version eingepackt"): if the installed
-// copy is behind npm's latest, this tool INSTALLS the latest one — including a new major. Step 4
-// below runs `npm test` against the new library right after, so an API break shows at once.
+// Currency (krobi 2026-09-04: "immer die aktuelle Release-Version eingepackt"; 2026-12-17 13:45 "ja ok"
+// to the newest version that runs on the supported Node): this tool INSTALLS the newest release whose
+// `engines.node` the adapter's own floor satisfies — including a new major. npm's `latest` alone is not
+// enough: date-holidays 4.x demands Node >= 26, and the ioBroker test action and @iobroker/testing
+// install with engine-strict, so a release with it is red on every supported Node below that (measured
+// 2026-12-17, PR #72). Step 4 below runs `npm test` against the new library right after, so an API
+// break shows at once.
 //
 // Parity (the reason this gate touches src-admin): the admin card (src-admin) bundles its OWN
 // date-holidays at build time and computes the country/state/region cascade + live preview from
@@ -42,17 +47,68 @@ function readInstalled() {
   return JSON.parse(readFileSync(pkgPath, "utf8")).version;
 }
 
-// --- 1. currency: install npm's latest when we are behind (ENFORCED, not a warning) ---
+// --- 1. currency: install the newest release that runs on the adapter's Node floor ---
+/**
+ * The lowest Node major a `>=X[.Y.Z]` range admits; anything else is not understood.
+ *
+ * @param range an `engines.node` value
+ * @returns the major, or undefined for a form this tool does not read
+ */
+function floorMajor(range) {
+  const m = /^\s*>=\s*v?(\d+)(?:\.\d+){0,2}\s*$/.exec(range);
+  return m ? Number(m[1]) : undefined;
+}
+
+/**
+ * Whether a release with this `engines.node` installs on every Node the adapter supports.
+ *
+ * @param engines the release's `engines.node`, "" when it declares none
+ * @param adapterMajor the lowest Node major the adapter supports
+ * @returns true when it installs under engine-strict on that Node
+ */
+function runsOn(engines, adapterMajor) {
+  if (engines === "") {
+    return true;
+  }
+  const needs = floorMajor(engines);
+  return needs !== undefined && needs <= adapterMajor;
+}
+
+const npmView = args => execSync(`npm view ${args}`, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 let installed = readInstalled();
 let latest = null;
 let changed = false;
+const adapterEngines = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8"))
+  .engines?.node;
+const adapterMajor = floorMajor(adapterEngines ?? "");
+if (adapterMajor === undefined) {
+  console.error(
+    `✗ package.json engines.node "${adapterEngines}" is not of the form ">=N" — cannot judge date-holidays.`,
+  );
+  process.exit(1);
+}
 try {
-  latest = execSync("npm view date-holidays version", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const released = JSON.parse(npmView("date-holidays versions --json"))
+    .filter(v => /^\d+\.\d+\.\d+$/.test(v))
+    .sort((a, b) => {
+      const [x, y] = [a, b].map(v => v.split(".").map(Number));
+      return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
+    });
+  for (const v of released) {
+    const engines = npmView(`date-holidays@${v} engines.node`).trim();
+    if (runsOn(engines, adapterMajor)) {
+      latest = v;
+      break;
+    }
+    console.log(`· date-holidays ${v} needs Node ${engines}, the adapter supports >=${adapterMajor} — skipped.`);
+  }
 } catch (e) {
-  console.warn(`⚠️  Could not query npm for the latest date-holidays version (${e.message}). Skipping currency check.`);
+  console.warn(`⚠️  Could not query npm for the date-holidays releases (${e.message}). Skipping currency check.`);
 }
 if (latest && installed !== latest) {
-  console.log(`↻ date-holidays ${installed} → ${latest} (a release always ships the current data).`);
+  console.log(
+    `↻ date-holidays ${installed} → ${latest} (a release always ships the newest data that runs on Node >=${adapterMajor}).`,
+  );
   try {
     execSync(`npm install date-holidays@${latest} --save`, { cwd: adapterRoot, stdio: "inherit" });
   } catch (e) {

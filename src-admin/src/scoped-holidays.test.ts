@@ -1,6 +1,9 @@
-// The card runs date-holidays' BROWSER build, whose time-zone step is Temporal — not every browser has
-// it. The suite resolves the Node build, so this test loads the browser build itself and runs it
-// without Temporal: the card's construction must not need it, and must compute what the runtime does.
+// The card runs the build of date-holidays that vite picks for a browser — the `browser` export when the
+// package has one (date-holidays 4.x: its time-zone step is Temporal, which not every browser has, measured
+// 2026-12-17), else the `import` one. The suite resolves the Node build, so this test loads the browser's
+// pick itself and runs it without Temporal: the card's construction must not need it, and must compute
+// what the runtime does.
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,8 +11,10 @@ import type NodeHolidays from "date-holidays";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("date-holidays", async () => {
-  const root = dirname(createRequire(import.meta.url).resolve("date-holidays/package.json"));
-  const browser = (await import(pathToFileURL(join(root, "src", "browser.js")).href)) as { default: unknown };
+  const pkgPath = createRequire(import.meta.url).resolve("date-holidays/package.json");
+  const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { exports: Record<string, Record<string, string>> };
+  const entry = pkg.exports["."].browser ?? pkg.exports["."].import;
+  const browser = (await import(pathToFileURL(join(dirname(pkgPath), entry)).href)) as { default: unknown };
   const node = await vi.importActual<{ default: unknown }>("date-holidays");
   return { default: browser.default, nodeBuild: node.default };
 });

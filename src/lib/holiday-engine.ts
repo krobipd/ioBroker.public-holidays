@@ -125,7 +125,7 @@ export interface ScopeIssue {
    * case and date-holidays upper-cases every key it is handed (`splitName`), so it silently loads the
    * broader scope instead — 12 scopes up to 3.38.0 (ten islands of the Cook Islands, NZ Timaru and
    * Buller), measured: all twelve yielded exactly the parent's holidays; 3.38.1 upper-cased them
-   * (measured on 4.0.1: no mixed-case key left). Nothing the adapter passes reaches such a key.
+   * (measured on 3.40.1 and 4.0.1: no mixed-case key left). Nothing the adapter passes reaches such a key.
    */
   kind: "country" | "state" | "region" | "unloadable";
 }
