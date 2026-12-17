@@ -121,6 +121,6 @@ describe("buildExcludeOptions with the real date-holidays constructor", () => {
     const [de] = buildExcludeOptions(scope({ types: ["public"] }), options(undefined, "de"));
     const [en] = buildExcludeOptions(scope({ types: ["public"] }), options(undefined, "en"));
     expect(de).toEqual({ id: "01-01", label: "Neujahr (01.01.)" });
-    expect(en).toEqual({ id: "01-01", label: "New Year's Day (01.01.)" });
+    expect(en).toEqual({ id: "01-01", label: "New Year’s Day (01.01.)" });
   });
 });

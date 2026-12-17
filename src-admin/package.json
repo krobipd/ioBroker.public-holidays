@@ -4,12 +4,12 @@
   "version": "1.0.1",
   "type": "module",
   "scripts": {
-    "lint": "eslint -c eslint.config.mjs",
+    "lint": "eslint -c eslint.config.mjs --max-warnings 0",
     "build": "tsc && vite build",
     "test": "node node_modules/vitest/vitest.mjs run"
   },
   "dependencies": {
-    "date-holidays": "3.37.0"
+    "date-holidays": "3.40.1"
   },
   "devDependencies": {
     "@iobroker/eslint-config": "^2.3.4",
