@@ -160,7 +160,7 @@ Holidays that last several days (New Year holidays in Russia, Chuseok, Tết, Ei
 - Improved: A calendar list in the settings that cannot be read now shows a notification in the admin.
 - Improved: Holiday data of date-holidays 4.0.1 — e.g. the Cook Islands' islands and Timaru and Buller in New Zealand now get their own holidays.
 
-### 0.20.0 (2026-10-02)
+### 0.20.0 (2026-10-02) — stable
 
 - Changed: While a holiday lasting several days is running, the next holiday is its next day (day 2, day 3 …) instead of the following holiday.
 
