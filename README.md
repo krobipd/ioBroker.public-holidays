@@ -39,7 +39,7 @@ For details and how to disable it, see the [Sentry plugin documentation](https:/
 ## Requirements
 
 - ioBroker js-controller >= 7.2.2
-- ioBroker Admin >= 8.0.14
+- ioBroker Admin >= 8.0.14 (the settings card is an Admin-8 component)
 - Node.js >= 22
 
 ## Configuration
@@ -51,20 +51,20 @@ schools, Austria banks and Germany North Rhine-Westphalia public holidays side b
 Open a calendar to edit it. Its **name** and its **folder in the object tree** stand on top, below them the
 guided card, worked through from top to bottom:
 
-| Step              | Description                                                                                                                                              |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Step              | Description                                                                                                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Location          | Country (207 available); state/province and region appear only for countries that have them. If country is left empty it is auto-detected from your ioBroker system settings. |
-| Holiday types     | Public (default on), bank, school, optional and observance days.                                                                                        |
-| Bridge days       | Adds bridge days between a holiday and the weekend.                                                                                                      |
-| Excluded holidays | Pick individual holidays to exclude from detection.                                                                                                      |
-| Detected holidays | A live preview of the holidays the adapter will detect for the current selection.                                                                        |
+| Holiday types     | Public (default on), bank, school, optional and observance days.                                                                                                              |
+| Bridge days       | Adds bridge days between a holiday and the weekend.                                                                                                                           |
+| Excluded holidays | Pick individual holidays to exclude from detection.                                                                                                                           |
+| Detected holidays | A live preview of the holidays the adapter will detect for the current selection.                                                                                             |
 
-| Calendar list        | Description                                                                                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Name                 | Shown on the folder. Empty means automatic: country · state · region, as far as chosen (e.g. "Germany · North Rhine-Westphalia").                        |
-| Folder               | The folder's ID in the object tree, shown read-only — the adapter builds it from location and holiday types, see [Calendar IDs](#calendar-ids).              |
-| Add calendar        | A new calendar at the end of the list, starting like a new instance: no country (the system country applies), public holidays only.                          |
-| Copy / Delete / ↑ ↓  | Copy takes every setting (name with "(copy)", ID with the next free number); delete takes effect on saving; the arrows change the order only.                |
+| Calendar list       | Description                                                                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name                | Shown on the folder. Empty means automatic: country · state · region, as far as chosen (e.g. "Germany · North Rhine-Westphalia").               |
+| Folder              | The folder's ID in the object tree, shown read-only — the adapter builds it from location and holiday types, see [Calendar IDs](#calendar-ids). |
+| Add calendar        | A new calendar at the end of the list, starting like a new instance: no country (the system country applies), public holidays only.             |
+| Copy / Delete / ↑ ↓ | Copy takes every setting (name with "(copy)", ID with the next free number); delete takes effect on saving; the arrows change the order only.   |
 
 Before you save, a folder that would move shows in yellow under it and below the list, and a red box
 right above the Save button lists every folder that moves or is deleted.
@@ -72,12 +72,10 @@ right above the Save button lists every folder that moves or is deleted.
 **Deleting datapoints:** a deleted calendar takes its folder with everything below it. Two options decide
 what happens to a datapoint you record (history, sql, influxdb):
 
-| Setting                          | Description                                                                                     |
-| -------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Delete datapoints with recording | On (default): it is deleted too. Off: it stays and is counted in the log — check it manually.   |
+| Setting                          | Description                                                                                    |
+| -------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Delete datapoints with recording | On (default): it is deleted too. Off: it stays and is counted in the log — check it manually.  |
 | Delete the recorded data too     | Shown when the option above is on: each recording instance deletes the datapoint's data first. |
-
-> The settings card is an Admin-8 component, so this adapter requires Admin 8.
 
 ## Calendar IDs
 

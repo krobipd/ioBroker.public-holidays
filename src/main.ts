@@ -215,6 +215,7 @@ export class PublicHolidaysAdapter extends utils.Adapter {
       if (changes.removed.length > 0) {
         await this.delay(REPORT_MS + 100);
       }
+      void this.stop?.();
     } catch (err: unknown) {
       // The Sentry plugin only hooks uncaught exceptions — a caught error has to be handed over
       // (plugin README, "Send specific errors to Sentry"), and before failStart, which ends the
@@ -229,9 +230,7 @@ export class PublicHolidaysAdapter extends utils.Adapter {
       // notification for a settings error, 6 for anything else; a stop during the start one
       // debug line. Nothing to clean up: the run holds no connection, timer or server.
       await failStart(this, err, { stopping: this.stopping });
-      return;
     }
-    void this.stop?.();
   }
 
   /**
