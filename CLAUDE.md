@@ -10,7 +10,7 @@ Config-Änderung, js-controller triggert täglich um Mitternacht per Cron, danac
 
 - **GitHub:** https://github.com/krobipd/ioBroker.public-holidays · **npm:** `iobroker.public-holidays` (Zugang
   2026-05-24; Jey-Cee 0.0.x, krobi ab 0.1.0).
-- **Runtime-Deps:** `@iobroker/adapter-core`, `date-holidays` (ISC + CC-BY-SA-3.0). Der deklarierte **Boden** ist das
+- **Runtime-Deps:** `@iobroker/adapter-core`, `date-holidays` (ISC + CC-BY-SA-4.0). Der deklarierte **Boden** ist das
   Einzige, was eine Installation erreicht; der Release-Lauf hebt date-holidays in Phase C wie jede Abhängigkeit
   (kein Dependabot-Ignore), Wächter `date-holidays-currency.test.ts` (Boden + Karten-Pin), Fix:
   `npm run update:date-holidays`.
@@ -61,7 +61,7 @@ scripts/check-date-holidays.mjs → Entwickler-Werkzeug `npm run update:date-hol
 ## Design-Entscheidungen
 
 1. **Schedule-Mode statt Daemon** — ein Lauf je Tag braucht keinen Prozess dazwischen.
-2. **date-holidays ist die einzige Engine, offline** — die Daten-Lizenz ist CC-BY-SA-3.0, auch wenn die SPDX-Angabe des Pakets es untertreibt.
+2. **date-holidays ist die einzige Engine, offline** — die Daten-Lizenz ist CC-BY-SA-4.0 (SPDX des Pakets seit 3.38.1).
 3. **Runtime und Karte lesen die Einstellungen und bauen die Tagesliste mit denselben Funktionen aus `holiday-shared.ts` (`buildScopeDays`, Leser, Scope-Code-Regeln)** — die Vorschau zeigt, was publiziert wird, und kann nicht auseinanderlaufen.
 4. **Mehrtägige Feiertage zählen an jedem Tag, an dessen Mittag (Ortszeit) sie noch laufen; der Vorabend zählt nicht** — date-holidays führt sie als EINEN Eintrag mit Dauer.
 5. **`next` zeigt den nächsten Feiertagstag nach heute; läuft ein mehrtägiger Feiertag, ist das sein nächster Tag (Tag 2, Tag 3 …), nichts wird übersprungen** — krobi 2026-10-02 (Register K5); der heutige Tag selbst steht in `today`.

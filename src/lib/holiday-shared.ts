@@ -103,8 +103,8 @@ export function sameCode(a: string, b: string): boolean {
 
 /**
  * Whether date-holidays can load a state/region key at all. It upper-cases every key it is handed
- * (`splitName`), so a key written in mixed case (`NZ/CAN/Timaru`, ten Cook Islands) silently loads
- * the broader scope instead (library defect, date-holidays issue 671).
+ * (`splitName`), so a key written in mixed case silently loads the broader scope instead (library
+ * defect, date-holidays issue 671: `NZ/CAN/Timaru` and ten Cook Islands up to 3.38.0, none since 3.38.1).
  *
  * @param key the state or region key as the data spells it
  * @returns false for a mixed-case key

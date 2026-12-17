@@ -11,7 +11,7 @@
 
 Detects public holidays for 207 countries. Calculates offline — no cloud, no API calls. Updates daily at midnight.
 
-Holiday data provided by [date-holidays](https://github.com/commenthol/date-holidays) (ISC + CC-BY-SA-3.0).
+Holiday data provided by [date-holidays](https://github.com/commenthol/date-holidays) (ISC + CC-BY-SA-4.0).
 
 The idea goes back to the `feiertage` adapter by pix, which brought holiday data to ioBroker in the first place. Thanks to [Jey Cee](https://github.com/Jey-Cee) for handing over the `public-holidays` package name. This adapter is an independent implementation and shares no code with either.
 
@@ -157,8 +157,10 @@ Holidays that last several days (New Year holidays in Russia, Chuseok, Tết, Ei
 
 - New: Several calendars in one instance, each with its own country, state, region and holiday types — e.g. Germany Bavaria schools beside Austria banks.
 - Changed: Each calendar has its own folder now. Example: public-holidays.0.today.isHoliday → public-holidays.0.de-by-public.today.isHoliday. Adjust paths in scripts and VIS.
+- Changed: English holiday names use the typographic apostrophe (New Year’s Day instead of New Year's Day) — check scripts that compare names.
 - New: Two settings decide what happens to a recorded datapoint when its calendar is deleted.
 - Improved: A calendar list in the settings that cannot be read now shows a notification in the admin.
+- Improved: Holiday data of date-holidays 4.0.1 — e.g. the Cook Islands' islands and Timaru and Buller in New Zealand now get their own holidays.
 
 ### 0.20.0 (2026-10-02)
 

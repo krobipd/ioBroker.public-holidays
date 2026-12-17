@@ -366,7 +366,7 @@ describe("onReady — happy path", () => {
   it("logs the Today/next-holiday summary at info on every run — a holiday and a normal day", async () => {
     vi.useFakeTimers();
     for (const [day, today] of [
-      ["2027-01-01T12:00:00", "Today: New Year's Day"],
+      ["2027-01-01T12:00:00", "Today: New Year’s Day"],
       ["2027-03-10T12:00:00", "Today: no holiday"],
     ]) {
       vi.setSystemTime(new Date(day));
@@ -736,7 +736,7 @@ describe("onReady — country detection chain", () => {
     await internal.onReady();
 
     expect(logsOf(stub, "warn").some(m => m.includes("Could not read the ioBroker system settings"))).toBe(true);
-    expect(stub.states.get(`${CAL}.today.name`)?.val).toBe("New Year's Day");
+    expect(stub.states.get(`${CAL}.today.name`)?.val).toBe("New Year’s Day");
     expect(stub.states.size).toBe(STATE_COUNT);
     expect(logsOf(stub, "error")).toEqual([]);
     expect(stub.stop).toHaveBeenCalledTimes(1);
@@ -907,12 +907,11 @@ describe("onReady — what a run writes and says (0.18.0)", () => {
     );
   });
 
-  it("a scope date-holidays cannot load says so (NZ Timaru)", async () => {
+  it("an area saved in mixed case before date-holidays 4 runs without a warning (NZ Timaru)", async () => {
     const { internal, stub } = setup({ country: "NZ", state: "CAN", region: "Timaru" });
     await internal.onReady();
-    expect(logsOf(stub, "warn")).toContain(
-      "cal: date-holidays cannot load 'Timaru' (library defect) — using the broader scope's holidays",
-    );
+    expect(logsOf(stub, "warn")).toEqual([]);
+    expect(logsOf(stub, "error")).toEqual([]);
   });
 });
 
@@ -1032,7 +1031,7 @@ describe("onReady — several calendars (multi-calendar)", () => {
     expect(stub.states.size).toBe(2 * STATE_COUNT);
     const summary = logsOf(stub, "info");
     expect(summary).toHaveLength(1);
-    expect(summary[0]).toMatch(/^de-by-public: Today: New Year's Day, next holiday: .*; at-bank: Today: /);
+    expect(summary[0]).toMatch(/^de-by-public: Today: New Year’s Day, next holiday: .*; at-bank: Today: /);
   });
 
   it("the first start after the update takes the single calendar of 0.20.x into the list in ONE write and stands down", async () => {

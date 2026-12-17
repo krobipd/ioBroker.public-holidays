@@ -569,7 +569,7 @@ describe("the calendar card shows what the runtime will publish (0.18.0)", () =>
     );
     await settle(100);
     expect(el.textContent).not.toContain(en.ph_hc_preview_none);
-    expect(el.textContent).toContain("New Year's Day");
+    expect(el.textContent).toContain("New Year’s Day");
     expect(writes).toHaveLength(0);
   });
 
