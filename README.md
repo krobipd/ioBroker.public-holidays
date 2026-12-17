@@ -107,7 +107,7 @@ Holidays that last several days (New Year holidays in Russia, Chuseok, Tết, Ei
     ### **WORK IN PROGRESS**
 -->
 
-### 0.20.0 (2026-10-02)
+### 0.20.0 (2026-10-02) — stable
 
 - Changed: While a holiday lasting several days is running, the next holiday is its next day (day 2, day 3 …) instead of the following holiday.
 
