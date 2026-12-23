@@ -150,9 +150,10 @@ wird getrennt angezeigt: Er wirkt wieder, sobald der Typ eingeschaltet ist.
 
 Ein Ausschluss wird über eine interne Kennung gespeichert, die aus der Berechnungsregel des
 Feiertags stammt. Ändert ein späteres Datenupdate nur diese Regel, bleibt der Feiertag
-ausgeschlossen, solange er eindeutig derselbe ist. Entfernt das Update den Feiertag oder ist ein
-einmaliges Datum vorbei, trifft der Ausschluss ins Leere: Der Adapter schreibt dann eine Warnung mit
-dem betroffenen Eintrag, und die Karte zeigt ihn als entfernbaren Chip unter der Auswahlliste.
+ausgeschlossen, solange er eindeutig derselbe ist. Ist das nicht eindeutig, entfernt das Update den
+Feiertag oder ist ein einmaliges Datum vorbei, trifft der Ausschluss ins Leere: Der Adapter schreibt
+dann eine Warnung mit dem betroffenen Eintrag, und die Karte zeigt ihn als entfernbaren Chip unter der
+Auswahlliste.
 
 Ausschlüsse greifen **vor** der Brückentagsberechnung: Wer einen Donnerstags-Feiertag ausschließt,
 verliert damit auch den zugehörigen Freitags-Brückentag.
@@ -232,9 +233,9 @@ Den passenden Feiertagstyp aktivieren — manche Tage zählen als Gedenktag stat
 Feiertag, und das kann sich mit einem Datenupdate ändern. Ebenso die Ausschlussliste prüfen.
 
 **Ein Ausschluss wirkt nach einem Update nicht mehr.**
-Die Berechnungsregel des Feiertags wurde in den Daten umbenannt. Der Adapter warnt bei jedem
-Durchgang vor veralteten Ausschlüssen; den Chip in den Einstellungen entfernen und den Feiertag neu
-auswählen.
+Die Berechnungsregel des Feiertags hat sich in den Daten geändert, und es ist nicht eindeutig, welcher
+Feiertag gemeint ist. Der Adapter warnt bei jedem Durchgang vor veralteten Ausschlüssen; den Chip in
+den Einstellungen entfernen und den Feiertag neu auswählen.
 
 **Im Log steht um Mitternacht `Connection is closed.`**
 Das kommt vom ioBroker-Controller beim Herunterfahren des Adapters, nicht vom Adapter selbst. Es ist

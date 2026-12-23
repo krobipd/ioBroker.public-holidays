@@ -555,6 +555,17 @@ function ruleDate(id: string): string {
   return m ? id.slice(0, m.index) : id;
 }
 
+/**
+ * The holidays that stand on the same date part as an id, whatever condition their rule carries.
+ *
+ * @param id a holiday id
+ * @param ids the ids to look through
+ * @returns the matching ids, substitutes left out
+ */
+export function sameDateIds(id: string, ids: Iterable<string>): string[] {
+  return [...ids].filter(other => !isSubstituteId(other) && ruleDate(other) === ruleDate(id));
+}
+
 /** What {@link otherAreaRuleIds} reads of a date-holidays instance. */
 export interface RuleSource {
   /** State code → name. */
@@ -614,13 +625,12 @@ export function currentExcludes(
   otherAreaRules: () => ReadonlySet<string>,
 ): string[] {
   const all = new Set(raws.map(h => toHolidayId(h.name, h.rule)));
-  const holidays = [...all].filter(id => !isSubstituteId(id));
   let foreign: ReadonlySet<string> | undefined;
   const current = excludes.map(id => {
     if (all.has(id) || isSubstituteId(id)) {
       return id;
     }
-    const same = holidays.filter(h => ruleDate(h) === ruleDate(id));
+    const same = sameDateIds(id, all);
     if (same.length !== 1 || (MOVED_DAY.test(id) && same[0] === ruleDate(id))) {
       return id;
     }

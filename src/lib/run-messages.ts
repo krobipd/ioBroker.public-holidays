@@ -68,13 +68,13 @@ export function hostZoneNote(hostZone: string, country: string, countryZones: re
 }
 
 /**
- * The warning for excludes no holiday of the country carries any more.
+ * The warning for excludes that act on no holiday and are no plain leftover of another area.
  *
  * @param ids the unmatched exclude ids
  * @returns the warning
  */
 export function staleExcludesText(ids: readonly string[]): string {
-  return `These excluded holidays no longer occur in the holiday data (a one-off date that has passed, or changed by a date-holidays update): ${oneLine(ids.join(", "))}`;
+  return `These excluded holidays match no holiday of this calendar any more (a one-off date that has passed, a rule changed by a date-holidays update, or another location) — pick them again in the settings: ${oneLine(ids.join(", "))}`;
 }
 
 /**

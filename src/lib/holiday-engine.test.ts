@@ -169,6 +169,14 @@ describe("unmatched excludes — warned only when the id exists nowhere in the c
     expect(result.unmatchedExcludes).toEqual([]);
   });
 
+  it.each([
+    ["the rule still holds in another area of the country", { country: "US" }, "06-19"],
+    ["two holidays stand on the date", { country: "ER" }, "julian_01-06"],
+  ])("a holiday on the same date that is not clearly the excluded one is reported: %s", (_why, scope, id) => {
+    const at = { referenceDate: makeDate("2026-12-23") };
+    expect(compute(makeConfig({ ...scope, excludeHolidays: [id] }), ["en"], at).unmatchedExcludes).toEqual([id]);
+  });
+
   it("an id that exists nowhere in the country is reported", () => {
     const result = compute(
       makeConfig({ country: "AT", state: "2", excludeHolidays: ["11-11", "total_fake_xyz"] }),

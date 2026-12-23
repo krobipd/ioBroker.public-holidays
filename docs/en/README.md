@@ -141,9 +141,9 @@ type is back on.
 
 An exclusion is stored by an internal id derived from the holiday's calculation rule. If a later
 data update only changes that rule, the holiday stays excluded as long as it is unambiguously the same
-one. If the update removes the holiday, or a one-off date has passed, the exclusion no longer matches
-anything: the adapter then writes a warning naming the stale entry, and the settings card shows it as a
-removable chip under the selection list.
+one. If that is not clear, if the update removes the holiday, or if a one-off date has passed, the
+exclusion no longer matches anything: the adapter then writes a warning naming the stale entry, and the
+settings card shows it as a removable chip under the selection list.
 
 Exclusions are applied **before** bridge days are worked out, so excluding a Thursday holiday also
 removes the Friday bridge day that came with it.
@@ -220,8 +220,9 @@ Enable the matching holiday type — some days count as observances rather than 
 this can change with a data update. Also check your exclusion list.
 
 **An exclusion stopped working after an update.**
-The holiday's calculation rule was renamed in the data. The adapter warns about stale exclusions on
-every run; remove the chip in the settings and pick the holiday again.
+The holiday's calculation rule changed in the data and it is not clear which holiday is meant. The
+adapter warns about stale exclusions on every run; remove the chip in the settings and pick the holiday
+again.
 
 **The log shows `Connection is closed.` around midnight.**
 This comes from the ioBroker controller shutting the adapter down, not from the adapter itself. It

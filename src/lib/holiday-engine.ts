@@ -10,6 +10,7 @@ import {
   isSubstituteId,
   otherAreaRuleIds,
   sameCode,
+  sameDateIds,
   shiftKey,
   type SourceHoliday,
   toDateKey,
@@ -212,7 +213,9 @@ function baseKeys(ids: Iterable<string>): Set<string> {
  * The configured excludes the data no longer backs. An exclude counts as "unmatched" only when its
  * id exists NOWHERE in the country — across the country baseline and every state/region (the same
  * aggregation the exclude dropdown is generated from). A leftover that is still valid in a sibling
- * state (e.g. kept after narrowing state/region) is a harmless no-op and must not warn.
+ * state (e.g. kept after narrowing state/region) is a harmless no-op and must not warn — unless a
+ * holiday of the scope stands on the same date: it may be the excluded one under a rewritten rule, which
+ * currentExcludes left alone because it is not unambiguous, and that is reported (krobi 2026-12-23 11:59).
  *
  * That aggregation costs 24 (DE) to 54 (US) date-holidays instances and 110-140 ms, so it only runs
  * when it can still change the answer: the country-wide id set is a SUPERSET of the scope's own ids,
@@ -221,7 +224,7 @@ function baseKeys(ids: Iterable<string>): Set<string> {
  * @param raws every holiday of the scope in the evaluated window
  * @param config the resolved adapter config
  * @param years the years of the evaluated window
- * @returns the excludes no holiday of the country carries
+ * @returns the excludes to report
  */
 function unmatchedExcludes(raws: readonly SourceHoliday[], config: AdapterConfig, years: number[]): string[] {
   const scopeIds = new Set(raws.map(h => toHolidayId(h.name, h.rule)));
@@ -232,7 +235,9 @@ function unmatchedExcludes(raws: readonly SourceHoliday[], config: AdapterConfig
   }
   const countryWideIds = collectCountryWideIds(config.country, years);
   const countryWideKeys = baseKeys(countryWideIds);
-  return notInScope.filter(id => !isKnownExclude(id, countryWideIds, countryWideKeys));
+  return notInScope.filter(
+    id => sameDateIds(id, scopeIds).length > 0 || !isKnownExclude(id, countryWideIds, countryWideKeys),
+  );
 }
 
 /**

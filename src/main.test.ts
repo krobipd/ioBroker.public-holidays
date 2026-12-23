@@ -317,7 +317,7 @@ describe("onReady — happy path", () => {
     // is not — on every single run, because this adapter runs daily.
     const good = setup({ country: "DE", excludeHolidays: ["01-01"] });
     await good.internal.onReady();
-    expect(logsOf(good.stub, "warn").some(m => m.includes("no longer occur"))).toBe(false);
+    expect(logsOf(good.stub, "warn").some(m => m.includes("excluded holidays"))).toBe(false);
 
     // A renamed/removed id → the warning is exactly what the user needs.
     const stale = setup({ country: "DE", excludeHolidays: ["gone_forever_xyz"] });
