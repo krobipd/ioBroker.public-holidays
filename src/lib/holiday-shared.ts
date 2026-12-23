@@ -361,8 +361,9 @@ export function expandHolidayDays(h: Pick<SourceHoliday, "date" | "start" | "end
   }
   const midnight = h.start.getTime() - clock.timeMs + clock.eveMs;
   const end = h.end.getTime();
-  // 60 days is far beyond any holiday date-holidays carries (the longest is 9 days) — a guard
-  // against a malformed duration, not a limit anyone reaches.
+  // 60 days is far beyond any holiday date-holidays carries (the longest are school holidays, 27 days in
+  // AU-VIC, measured on 3.40.1 over all 634 scopes) — a guard against a malformed duration, not a limit
+  // anyone reaches.
   for (let k = 1; k < 60 && midnight + k * DAY_MS + NOON_MS < end; k++) {
     keys.push(shiftKey(first, k));
   }
@@ -953,6 +954,19 @@ function namesOf(read: () => Record<string, string> | undefined): Record<string,
 }
 
 /**
+ * The name of an area in a name map, whatever case its code is stored in ({@link sameCode}): the days
+ * follow either spelling, so the name does too (`Timaru` from 0.20.0 is `TIMARU` since date-holidays 3.38.1).
+ *
+ * @param names a code → name map
+ * @param code the stored state or region code
+ * @returns the name, "" when the map does not hold the code
+ */
+function areaName(names: Record<string, string>, code: string): string {
+  const key = Object.keys(names).find(k => sameCode(k, code));
+  return key === undefined ? "" : names[key];
+}
+
+/**
  * The standard id of a calendar ({@link standardCalendarId}) with its area parts looked up.
  *
  * @param scope where the calendar applies and its types
@@ -965,8 +979,8 @@ export function standardIdOf(scope: CalendarScope, source: AreaNameSource): stri
   const regions = area && scope.state && scope.region ? namesOf(() => source.getRegions(area, scope.state)) : {};
   return standardCalendarId(
     scope.country,
-    areaIdPart(scope.state, states[scope.state] ?? ""),
-    areaIdPart(scope.region, regions[scope.region] ?? ""),
+    areaIdPart(scope.state, areaName(states, scope.state)),
+    areaIdPart(scope.region, areaName(regions, scope.region)),
     scope.types,
   );
 }
@@ -987,10 +1001,19 @@ export function standardNameOf(scope: CalendarScope, language: string, source: A
         namesOf(() => source.getCountries(language))[scope.country] ?? scope.country,
       )
     : "";
-  const stateName = area && scope.state ? (namesOf(() => source.getStates(area, language))[scope.state] ?? "") : "";
+  const stateName =
+    area && scope.state
+      ? areaName(
+          namesOf(() => source.getStates(area, language)),
+          scope.state,
+        )
+      : "";
   const regionName =
     area && scope.state && scope.region
-      ? (namesOf(() => source.getRegions(area, scope.state, language))[scope.region] ?? "")
+      ? areaName(
+          namesOf(() => source.getRegions(area, scope.state, language)),
+          scope.region,
+        )
       : "";
   return standardCalendarName(
     countryName,

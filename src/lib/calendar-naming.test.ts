@@ -135,4 +135,14 @@ describe("the standard name — the location only", () => {
       "System country · Bayern",
     );
   });
+
+  it("names an area stored in another case — date-holidays 3.38.1 upper-cased keys an older card stored", () => {
+    // 0.20.0 stored `Timaru` and `Aitutaki` as its data spelled them; the days follow either spelling.
+    const name = (country: string, state: string, region: string): string =>
+      standardNameOf({ country, systemCountry: "", state, region, types: [] }, "de", hd);
+    expect(name("NZ", "CAN", "Timaru")).toBe(name("NZ", "CAN", "TIMARU"));
+    expect(name("NZ", "CAN", "Timaru")).toMatch(/^Neuseeland · Canterbury · \S/);
+    expect(name("CK", "Aitutaki", "")).toMatch(/^Cookinseln · \S/);
+    expect(name("DE", "by", "")).toBe("Deutschland · Bayern");
+  });
 });
