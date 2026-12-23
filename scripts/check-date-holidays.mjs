@@ -25,6 +25,9 @@
 // and installs it, so the shipped card always sees the same holiday data. The independent guard
 // src/lib/date-holidays-currency.test.ts fails CI if this ever drifts.
 //
+// The adapter ships the library in its own npm package (bundleDependencies), so the packages it computes
+// with must match the card's as well: step 3 lifts both sides to the newest version their ranges allow.
+//
 // Rebuild (step 4): after a bump the tracked card bundle in admin/custom/ still carries the old data.
 // Only when this tool actually changed a version does it re-run the tests and rebuild the card; an
 // up-to-date run changes nothing and costs nothing.
@@ -32,6 +35,7 @@ import { execSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { dateHolidaysTree } from "../test/date-holidays-tree.mjs";
 
 const requireFrom = createRequire(import.meta.url);
 const adapterRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -130,13 +134,9 @@ if (latest && installed !== latest) {
 }
 
 // --- 2. raise the DECLARED floor in package.json to the installed version ---
-// This is the half that actually reaches users. Our package-lock.json governs this repo and CI
-// only — an ioBroker installation runs `npm install` into the shared /opt/iobroker tree, where
-// nothing but the declared RANGE decides. A floor left at an old version is therefore satisfied
-// by whatever ancient copy already sits in that tree, and no release ever moves it: measured
-// 2026-09-04 on krobi's server, which still ran 3.30.2 while this repo was six data releases
-// ahead — with the visible consequence that a day classified as a public holiday back then was
-// still reported as one. Raising the floor on every release is what forces the update.
+// The floor names the version the release ships (sealed decision P-01). Before the library travelled in
+// the adapter's package it was the only thing that moved an existing installation: measured 2026-09-04,
+// a server still ran 3.30.2 while this repo was six data releases ahead.
 const rootPkgPath = fileURLToPath(new URL("../package.json", import.meta.url));
 const rootSrc = readFileSync(rootPkgPath, "utf8");
 const floorRe = /("date-holidays":\s*")([^"]+)(")/;
@@ -171,6 +171,31 @@ if (adminPinned !== installed) {
   console.log(`✓ src-admin date-holidays synced to ${installed} — 'git add src-admin/package.json' before commit.`);
 } else {
   console.log(`✓ src-admin date-holidays matches the runtime (${installed}).`);
+}
+
+// The packages the library computes with: the same versions on both sides.
+const treeOf = dir => {
+  const lock = JSON.parse(readFileSync(`${adapterRoot}${dir}package-lock.json`, "utf8"));
+  return new Map([...dateHolidaysTree(lock)].map(([folder, v]) => [folder.split("node_modules/").pop(), v]));
+};
+const drift = () => {
+  const [runtime, card] = [treeOf(""), treeOf("src-admin/")];
+  return [...new Set([...runtime.keys(), ...card.keys()])].filter(name => runtime.get(name) !== card.get(name));
+};
+const differing = drift();
+if (differing.length) {
+  console.log(`↻ Aligning what date-holidays computes with: ${differing.join(", ")}.`);
+  for (const dir of ["", "src-admin/"]) {
+    execSync(`npm update ${differing.join(" ")}`, { cwd: `${adapterRoot}${dir}`, stdio: "inherit" });
+  }
+  if (drift().length) {
+    console.error(`✗ Runtime and card still differ in ${drift().join(", ")} — align them by hand.`);
+    process.exit(1);
+  }
+  changed = true;
+  console.log("✓ aligned — 'git add package-lock.json src-admin/package-lock.json' before commit.");
+} else {
+  console.log("✓ runtime and card compute with the same packages.");
 }
 
 // --- 4. after a bump: prove the new library and ship it in the card ---

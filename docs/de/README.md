@@ -12,7 +12,8 @@ schreibt sein Ergebnis, danach endet der Prozess wieder — zwischen zwei Durchg
 Adapter keinen Speicher.
 
 Die Feiertagsdaten stammen aus der mitgelieferten Bibliothek `date-holidays`, die 207 Länder samt
-Bundesländern, Kantonen, Provinzen und Regionen abdeckt.
+Bundesländern, Kantonen, Provinzen und Regionen abdeckt. Neue Feiertagsdaten kommen mit einem Update
+des Adapters, damit die Vorschau in den Einstellungen und die Datenpunkte immer dieselben Daten nutzen.
 
 ## Einrichtung
 

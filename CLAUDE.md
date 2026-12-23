@@ -10,9 +10,9 @@ Config-Änderung, js-controller triggert täglich um Mitternacht per Cron, danac
 
 - **GitHub:** https://github.com/krobipd/ioBroker.public-holidays · **npm:** `iobroker.public-holidays` (Zugang
   2026-05-24; Jey-Cee 0.0.x, krobi ab 0.1.0).
-- **Runtime-Deps:** `@iobroker/adapter-core`, `date-holidays` (ISC + CC-BY-SA-4.0). Der deklarierte **Boden** ist das
-  Einzige, was eine Installation erreicht; der Release-Lauf hebt date-holidays in Phase C wie jede Abhängigkeit
-  auf npm `latest` (kein Dependabot-Ignore), Wächter `date-holidays-currency.test.ts` (Boden + Karten-Pin), Fix:
+- **Runtime-Deps:** `@iobroker/adapter-core`, `date-holidays` (ISC + CC-BY-SA-4.0). Eine Installation nutzt die
+  mitgelieferte Kopie (Entscheidung 26); der Release-Lauf hebt date-holidays in Phase C wie jede Abhängigkeit
+  auf npm `latest` (kein Dependabot-Ignore), Wächter `date-holidays-currency.test.ts` (Boden, Karten-Pin, mitgelieferte Kopie), Fix:
   `npm run update:date-holidays` — es nimmt die neueste Fassung, deren `engines.node` den eigenen Node-Boden erfüllt.
   date-holidays 4.x verlangt Node 26 und bricht die CI (engine-strict); bis der Boden dort ist, gilt `release-3`.
 - **Test-Setup:** gemeinsame Testhilfe `test/helpers.ts` (nicht unter `src/` — dort zählte sie als Produktivcode).
@@ -56,7 +56,8 @@ src-admin/                    → Admin-8-Karte (Module-Federation-Remote, guiAp
                                 eines Kalenders) + Tiers.tsx (die fünf Stufen) + scope-options.ts / exclude-options.ts (pure
                                 Logik auf holiday-shared) + scoped-holidays.ts (eine Gebiets-Konstruktion)
 admin/custom/                 → gebauter Karten-Bau, git-getrackt (`npm run build:admin`)
-scripts/check-date-holidays.mjs → Entwickler-Werkzeug `npm run update:date-holidays` (neueste Fassung für den Node-Boden: Wurzel + Karten-Pin + Test + Neubau)
+scripts/check-date-holidays.mjs → Entwickler-Werkzeug `npm run update:date-holidays` (neueste Fassung für den Node-Boden: Wurzel + Karten-Pin + gleiche Unterpakete + Test + Neubau)
+test/date-holidays-tree.mjs → die Pakete, mit denen date-holidays rechnet, aus einer Lock-Datei (Werkzeug und Wächter)
 ```
 
 ## Design-Entscheidungen
@@ -86,6 +87,7 @@ scripts/check-date-holidays.mjs → Entwickler-Werkzeug `npm run update:date-hol
 23. **Die Einstellungen von 0.20.x werden beim ersten Start zum ersten Kalender (`migrateNativeKeys`, eine Schreibung, Neustart); das Update warnt per `common.messages`** — krobi 22:5x „aktuelle datenbäume werde beim update auf ihre settings umgezogen dazu gibs dann auch eine warnung beim update“.
 24. **Eine unlesbare Kalenderliste ändert nichts am Baum und beendet den Start als Einstellungsfehler (`SettingsError` → `failStart`: eine error-Zeile, Meldung `userActionRequired`, Code 11), eine ungültige oder doppelte Kennung überspringt nur ihren Kalender** — sonst löschte ein kaputter Eintrag fremde Ordner; der Abschluss folgt dem Flotten-Startfehler-Standard (krobi 2026-11-11 23:32).
 25. **Feiertagsnamen in der Systemsprache, wo das Land sie führt in dessen eigener Form (`de-at`, `de-ch`, `en-us`), sonst Englisch (`pickHolidayLanguages`)** — krobi 2026-12-23 11:29; Laufzeit und Karte fragen dieselbe Funktion.
+26. **date-holidays reist samt seinen Unterpaketen im eigenen npm-Paket mit (`bundleDependencies`), in genau den Fassungen der Karte** — krobi 2026-12-23 11:29: Vorschau und Ergebnis rechnen mit denselben Daten, neue kommen nur mit einem Adapter-Update; Wächter `date-holidays-currency.test.ts`. Das Skript `build` in `package.json` darf nie wegfallen, sonst fehlt die Bibliothek bei einer Installation aus Git.
 
 <!-- core-decisions:begin (generated from the sealed register — change only through the Werkbank) -->
 

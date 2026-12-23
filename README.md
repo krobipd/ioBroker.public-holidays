@@ -161,6 +161,7 @@ Holidays that last several days (New Year holidays in Russia, Chuseok, Tết, Ei
 - New: Two settings decide what happens to a recorded datapoint when its calendar is deleted.
 - Improved: A calendar list in the settings that cannot be read now shows a notification in the admin.
 - Improved: An excluded holiday stays excluded when newer holiday data only changes the rule behind it.
+- Changed: New holiday data now comes with an adapter update only, so the preview in the settings always matches the datapoints.
 - Improved: Holiday data of date-holidays 3.40.1 — e.g. the Cook Islands' islands and Timaru and Buller in New Zealand now get their own holidays.
 
 ### 0.20.0 (2026-10-02) — stable

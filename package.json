@@ -42,6 +42,9 @@
     "@iobroker/adapter-core": "^3.4.3",
     "date-holidays": "^3.40.1"
   },
+  "bundleDependencies": [
+    "date-holidays"
+  ],
   "devDependencies": {
     "@alcalzone/release-script": "^5.2.1",
     "@alcalzone/release-script-plugin-iobroker": "^5.2.0",
