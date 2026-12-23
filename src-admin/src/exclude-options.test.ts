@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type Holidays from "date-holidays";
 import { ALL_TYPES, makeFakeHolidays } from "../../test/helpers";
-import { buildExcludeOptions, computeInactiveIds, computeOrphanIds } from "./exclude-options";
+import { appliedExcludes, buildExcludeOptions, computeInactiveIds, computeOrphanIds } from "./exclude-options";
 import type { ScopeSelection } from "./scoped-holidays";
 
 // Default scope has every type enabled: an EMPTY type list means "no holidays at all" (the
@@ -75,6 +75,30 @@ describe("buildExcludeOptions", () => {
     const { make, calls } = makeFakeHolidays({});
     buildExcludeOptions(scope({ state: "BY", region: "A" }), options(make));
     expect(calls).toEqual([["DE", "BY", "A"]]);
+  });
+});
+
+describe("appliedExcludes — a rewritten rule stays excluded in the list", () => {
+  const hungary = { country: "HU", state: "", region: "" };
+
+  it("shows the holiday under the id it has today, not as an orphan", () => {
+    const applied = appliedExcludes(hungary, ["12-24", "gone"], { referenceYear: 2027 });
+    expect(applied).toEqual(["12-24_since_2026", "gone"]);
+    const all = buildExcludeOptions(scope(hungary), {
+      systemLanguage: "en",
+      referenceYear: 2027,
+      dateFormat: "DD.MM.YYYY",
+    });
+    expect(computeOrphanIds(applied, all)).toEqual(["gone"]);
+  });
+
+  it("returns the stored ids without a country, without excludes, or when the scope cannot be built", () => {
+    const failing = (): Holidays => {
+      throw new Error("unknown country");
+    };
+    expect(appliedExcludes({ ...hungary, country: "" }, ["12-24"], { referenceYear: 2027 })).toEqual(["12-24"]);
+    expect(appliedExcludes(hungary, [], { referenceYear: 2027 })).toEqual([]);
+    expect(appliedExcludes(hungary, ["12-24"], { referenceYear: 2027, makeHolidays: failing })).toEqual(["12-24"]);
   });
 });
 

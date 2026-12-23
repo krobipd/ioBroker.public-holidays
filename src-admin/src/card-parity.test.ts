@@ -82,6 +82,13 @@ function runtimeYear(cfg: AdapterConfig, systemLanguage: string, year: number): 
 }
 
 describe("the card's preview is what the runtime publishes, day by day", () => {
+  it("an exclude whose rule a data update rewrote is gone on both sides (HU 24 December)", { timeout: 30000 }, () => {
+    const cfg = makeConfig({ country: "HU", holidayTypes: ["public"], excludeHolidays: ["12-24"] });
+    const card = preview({ country: "HU", types: ["public"], excludeHolidays: ["12-24"] }, "en", 2027);
+    expect(card.map(p => p.date)).not.toContain("2027-12-24");
+    expect(card.map(p => p.date)).toEqual([...runtimeYear(cfg, "en", 2027).keys()].sort());
+  });
+
   for (const [country, state, lang, year] of [
     ["DE", "BY", "de", 2026],
     ["AT", "", "ru", 2026],

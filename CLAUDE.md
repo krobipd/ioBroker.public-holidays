@@ -67,7 +67,7 @@ scripts/check-date-holidays.mjs → Entwickler-Werkzeug `npm run update:date-hol
 4. **Mehrtägige Feiertage zählen an jedem Tag, an dessen Mittag (Ortszeit) sie noch laufen; der Vorabend zählt nicht** — date-holidays führt sie als EINEN Eintrag mit Dauer.
 5. **`next` zeigt den nächsten Feiertagstag nach heute; läuft ein mehrtägiger Feiertag, ist das sein nächster Tag (Tag 2, Tag 3 …), nichts wird übersprungen** — krobi 2026-10-02 (Register K5); der heutige Tag selbst steht in `today`.
 6. **Brückentag = einzelner Arbeitstag zwischen zwei freien Tagen, mindestens einer davon ein Feiertag des Saatjahres** — Wochenende je Land (date-holidays-Daten vor CLDR), Auslöser nur ganztägige public/bank.
-7. **Ein Exclude trifft seine Ersatztage mit; ein Ersatztag wird nur eindeutig oder über den Namen zugeordnet** — eine falsche Zuordnung risse fremde Tage mit.
+7. **Ein Exclude trifft seine Ersatztage mit; ein Ersatztag wird nur eindeutig oder über den Namen zugeordnet** — eine falsche Zuordnung risse fremde Tage mit. Schreibt ein Daten-Update nur die Regel um, wirkt der Exclude unter der neuen Kennung weiter (`currentExcludes`: das Gebiet liefert die alte Kennung nicht mehr, genau ein Feiertag hat denselben Datumsteil, und die alte Regel gilt in keinem anderen Gebiet) — krobi 2026-12-23 11:29.
 8. **Kollision auf einem Datum: Typ-Priorität, dann echter Feiertag vor Ersatztag, dann kleinere ID** — alle drei total, der Name hängt nie an der Lieferreihenfolge.
 9. **Leere Typ-Auswahl heißt überall „keine Feiertage"** — nie still „alle".
 10. **Landeserkennung kennt beide Admin-Namenslisten und nennt den Grund, wenn sie scheitert** — der Einrichtungsassistent bis Admin 8.0.14 speichert eigene Namen.
@@ -85,6 +85,7 @@ scripts/check-date-holidays.mjs → Entwickler-Werkzeug `npm run update:date-hol
 22. **Ein Ordner ohne Kalender geht über die Flotten-Löschung mit den zwei Löschoptionen; ein Ordner mit neuer Kennung und der Baum von 0.20.x an der Wurzel ziehen nur mit dem Flotten-Umzugs-Master um, nie mit eigenem Code** — Werkbank Antwort 99eb2a0a9bce, krobi 23:08.
 23. **Die Einstellungen von 0.20.x werden beim ersten Start zum ersten Kalender (`migrateNativeKeys`, eine Schreibung, Neustart); das Update warnt per `common.messages`** — krobi 22:5x „aktuelle datenbäume werde beim update auf ihre settings umgezogen dazu gibs dann auch eine warnung beim update“.
 24. **Eine unlesbare Kalenderliste ändert nichts am Baum und beendet den Start als Einstellungsfehler (`SettingsError` → `failStart`: eine error-Zeile, Meldung `userActionRequired`, Code 11), eine ungültige oder doppelte Kennung überspringt nur ihren Kalender** — sonst löschte ein kaputter Eintrag fremde Ordner; der Abschluss folgt dem Flotten-Startfehler-Standard (krobi 2026-11-11 23:32).
+25. **Feiertagsnamen in der Systemsprache, wo das Land sie führt in dessen eigener Form (`de-at`, `de-ch`, `en-us`), sonst Englisch (`pickHolidayLanguages`)** — krobi 2026-12-23 11:29; Laufzeit und Karte fragen dieselbe Funktion.
 
 <!-- core-decisions:begin (generated from the sealed register — change only through the Werkbank) -->
 

@@ -156,9 +156,11 @@ Holidays that last several days (New Year holidays in Russia, Chuseok, Tết, Ei
 - New: Several calendars in one instance, each with its own country, state, region and holiday types — e.g. Germany Bavaria schools beside Austria banks.
 - Changed: Each calendar has its own folder now. Example: public-holidays.0.today.isHoliday → public-holidays.0.de-by-public.today.isHoliday. Adjust paths in scripts and VIS.
 - Changed: English holiday names use the typographic apostrophe (New Year’s Day instead of New Year's Day) — check scripts that compare names.
+- Changed: Holidays carry the country's own names — "Christtag" and "Stefanitag" in Austria, "Stephanstag" in Switzerland, "Labor Day" in the US.
 - Changed: Requires js-controller 8.0.2 and Admin 8.3.27, the current stable.
 - New: Two settings decide what happens to a recorded datapoint when its calendar is deleted.
 - Improved: A calendar list in the settings that cannot be read now shows a notification in the admin.
+- Improved: An excluded holiday stays excluded when newer holiday data only changes the rule behind it.
 - Improved: Holiday data of date-holidays 3.40.1 — e.g. the Cook Islands' islands and Timaru and Buller in New Zealand now get their own holidays.
 
 ### 0.20.0 (2026-10-02) — stable

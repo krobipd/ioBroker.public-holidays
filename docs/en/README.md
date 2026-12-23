@@ -139,9 +139,10 @@ exclusion of a holiday type you switched off is kept and shown apart: it acts ag
 type is back on.
 
 An exclusion is stored by an internal id derived from the holiday's calculation rule. If a later
-data update renames or removes that rule — or a one-off date has passed — the exclusion no longer
-matches anything: the adapter then writes a warning naming the stale entry, and the settings card
-shows it as a removable chip under the selection list.
+data update only changes that rule, the holiday stays excluded as long as it is unambiguously the same
+one. If the update removes the holiday, or a one-off date has passed, the exclusion no longer matches
+anything: the adapter then writes a warning naming the stale entry, and the settings card shows it as a
+removable chip under the selection list.
 
 Exclusions are applied **before** bridge days are worked out, so excluding a Thursday holiday also
 removes the Friday bridge day that came with it.
@@ -182,7 +183,9 @@ one of these data points by hand, the adapter will overwrite it again.
 Holiday names are shown in your ioBroker system language when the holiday data provides that
 language, otherwise in English — on the data points and in the card's preview alike. Eleven
 languages are supported: German, English, Spanish, French, Italian, Dutch, Polish, Portuguese,
-Russian, Ukrainian and Chinese. Country names in the card follow the language of the admin page.
+Russian, Ukrainian and Chinese. Where a country has its own names in your language, those are used:
+"Christtag" and "Stefanitag" in Austria, "Stephanstag" in Switzerland, "Labor Day" in the United States.
+Country names in the card follow the language of the admin page.
 
 ## Troubleshooting
 

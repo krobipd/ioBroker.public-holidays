@@ -11,6 +11,7 @@ import {
   buildScopeDays,
   countryNamer,
   isLoadableScopeKey,
+  otherAreaRuleIds,
   pickHolidayLanguages,
 } from "../../src/lib/holiday-shared.js";
 import { type MakeScopedHolidays, makeScopedHolidays, type ScopeSelection } from "./scoped-holidays";
@@ -147,9 +148,10 @@ export function buildPreviewHolidays(
     return [];
   }
 
+  const make = options.makeHolidays ?? makeScopedHolidays;
   let hd: Holidays;
   try {
-    hd = (options.makeHolidays ?? makeScopedHolidays)(scope.country, scope.state, scope.region);
+    hd = make(scope.country, scope.state, scope.region);
   } catch {
     return [];
   }
@@ -162,6 +164,7 @@ export function buildPreviewHolidays(
     bridgeDays: scope.includeBridgeDays,
     country: scope.country,
     bridgeName: "",
+    otherAreaRules: () => otherAreaRuleIds(hd, scope.country, make),
   });
   const prefix = String(options.referenceYear);
   return Array.from(days.values())

@@ -8,6 +8,7 @@ import {
   type HolidayDay,
   isLoadableScopeKey,
   isSubstituteId,
+  otherAreaRuleIds,
   sameCode,
   shiftKey,
   type SourceHoliday,
@@ -56,12 +57,13 @@ export function createHolidaysInstance(config: AdapterConfig): Holidays {
 export function computeHolidays(hd: Holidays, config: AdapterConfig, options: ComputeOptions): ComputedHolidays {
   const now = options.referenceDate ?? new Date();
   const todayKey = toDateKey(now);
-  const { days, raws, years } = buildScopeDays(hd, now.getFullYear(), {
+  const { days, raws, years, excludes } = buildScopeDays(hd, now.getFullYear(), {
     types: config.holidayTypes,
     excludes: config.excludeHolidays,
     bridgeDays: config.includeBridgeDays,
     country: config.country,
     bridgeName: bridgeDayName(options.systemLanguage),
+    otherAreaRules: () => otherAreaRuleIds(hd, config.country, (c, s, r) => new Holidays(c, s, r)),
   });
   return {
     yesterday: dayInfo(days, shiftKey(todayKey, -1)),
@@ -69,7 +71,7 @@ export function computeHolidays(hd: Holidays, config: AdapterConfig, options: Co
     tomorrow: dayInfo(days, shiftKey(todayKey, 1)),
     dayAfterTomorrow: dayInfo(days, shiftKey(todayKey, 2)),
     next: nextHoliday(days, todayKey),
-    unmatchedExcludes: unmatchedExcludes(raws, config, years),
+    unmatchedExcludes: unmatchedExcludes(raws, { ...config, excludeHolidays: [...excludes] }, years),
   };
 }
 

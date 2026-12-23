@@ -212,9 +212,10 @@ export function bridgeDayName(language: string): string {
 export const SUPPORTED_LANGS = ["de", "en", "es", "fr", "it", "nl", "pl", "pt", "ru", "uk", "zh"];
 
 /**
- * The languages to ask date-holidays for: the system language when the country's data carries it,
- * with English behind it as the fallback; English alone otherwise. The runtime AND the card's preview
- * and exclude list use this, so the names the card shows are the names the adapter publishes —
+ * The languages to ask date-holidays for: the system language when the country's data carries it, in
+ * front of it the country's own form of it (`de-at` "Christtag", `de-ch` "Stephanstag", `en-us` "Labor
+ * Day"; krobi 2026-12-23), with English behind it as the fallback; English alone otherwise. The runtime AND
+ * the card's preview and exclude list use this, so the names the card shows are the names the adapter publishes —
  * until 0.17.0 the card asked for the admin language alone, date-holidays then fell back to the
  * country's own language, and 10 of 11 languages showed names that never reached a state.
  *
@@ -227,7 +228,8 @@ export function pickHolidayLanguages(systemLang: string, available: readonly str
   if (!SUPPORTED_LANGS.includes(lang) || !available.includes(lang)) {
     return ["en"];
   }
-  return lang === "en" ? ["en"] : [lang, "en"];
+  const own = available.filter(a => a.startsWith(`${lang}-`));
+  return lang === "en" ? [...own, "en"] : [...own, lang, "en"];
 }
 
 /** One day in milliseconds. */
@@ -528,6 +530,106 @@ export function substituteBases(raws: readonly SourceHoliday[]): Map<string, str
   return result;
 }
 
+// --- an excluded holiday whose rule a data update rewrote ----------------------------------------
+//
+// An exclude is stored as the id of the holiday's rule. A date-holidays update that rewrites the rule
+// ("12-24" → "12-24 since 2026", "05-01" → "05-01 if tuesday then previous monday …") gives the same
+// holiday a new id, and the exclude would let the day come back. It keeps acting when the holiday is
+// unambiguously the same (krobi 2026-12-23 11:29). Measured over all scopes from 3.30.2, 3.33.0, 3.36.1
+// and 3.37.0 to 3.40.1: no exclude moved to another holiday.
+
+/** Where the condition or duration of a rule id begins — what an update adds, drops or changes. */
+const RULE_CONDITION = /_(?:(?:if|not_on|and|since|prior_to)_|in_(?:even|odd|leap|non-leap)_|every_\d|pt?\d)/;
+
+/** "X if … then …" without "and" is the moved day alone — never the same holiday as X itself. */
+const MOVED_DAY = /(?<!_and)_if_/;
+
+/**
+ * The date part of a rule id, without any condition or duration.
+ *
+ * @param id a holiday id
+ * @returns the id up to its first condition
+ */
+function ruleDate(id: string): string {
+  const m = RULE_CONDITION.exec(id);
+  return m ? id.slice(0, m.index) : id;
+}
+
+/** What {@link otherAreaRuleIds} reads of a date-holidays instance. */
+export interface RuleSource {
+  /** State code → name. */
+  getStates(country: string): Record<string, string> | undefined;
+  /** Region code → name. */
+  getRegions(country: string, state: string): Record<string, string> | undefined;
+  /** The rules of the instance's scope. */
+  getRules(): object[];
+}
+
+/**
+ * The ids of the rules that hold in another state or region of the country but not in the scope itself. An
+ * exclude found here is a leftover of another area (kept after the location was narrowed), no rewritten rule.
+ * A rule the scope itself still carries but no longer yields does not count: a newer rule covers it
+ * (HU "12-24" beside "12-24 since 2026").
+ *
+ * @param own the scope's date-holidays instance
+ * @param country the country code
+ * @param make builds the date-holidays instance of a scope
+ * @returns the ids
+ */
+export function otherAreaRuleIds(
+  own: RuleSource,
+  country: string,
+  make: (country: string, state: string, region: string) => RuleSource,
+): Set<string> {
+  const idsOf = (source: RuleSource): string[] =>
+    (source.getRules() as { rule?: string }[]).map(r => toHolidayId("", r.rule));
+  const base = make(country, "", "");
+  const ids = new Set(idsOf(base));
+  const add = (state: string, region: string): void => idsOf(make(country, state, region)).forEach(id => ids.add(id));
+  for (const state of Object.keys(base.getStates(country) ?? {})) {
+    add(state, "");
+    for (const region of Object.keys(base.getRegions(country, state) ?? {})) {
+      add(state, region);
+    }
+  }
+  idsOf(own).forEach(id => ids.delete(id));
+  return ids;
+}
+
+/**
+ * The stored excludes under the ids the data carries today: an id the scope no longer yields becomes the
+ * id of the one holiday of the scope with the same date part. No such holiday, more than one, or a rule
+ * of another area: the id stays as stored — a guess would silently drop another holiday. A stored
+ * substitute id is never widened to its holiday.
+ *
+ * @param excludes the stored ids
+ * @param raws every holiday of the scope in the evaluated window, all types
+ * @param otherAreaRules the rule ids of the country's other areas ({@link otherAreaRuleIds}) — asked only
+ *   when a stored id is missing from the scope and a candidate exists, because it builds every scope of the country
+ * @returns the ids to exclude, in stored order, none twice
+ */
+export function currentExcludes(
+  excludes: readonly string[],
+  raws: readonly SourceHoliday[],
+  otherAreaRules: () => ReadonlySet<string>,
+): string[] {
+  const all = new Set(raws.map(h => toHolidayId(h.name, h.rule)));
+  const holidays = [...all].filter(id => !isSubstituteId(id));
+  let foreign: ReadonlySet<string> | undefined;
+  const current = excludes.map(id => {
+    if (all.has(id) || isSubstituteId(id)) {
+      return id;
+    }
+    const same = holidays.filter(h => ruleDate(h) === ruleDate(id));
+    if (same.length !== 1 || (MOVED_DAY.test(id) && same[0] === ruleDate(id))) {
+      return id;
+    }
+    foreign ??= otherAreaRules();
+    return foreign.has(id) ? id : same[0];
+  });
+  return [...new Set(current)];
+}
+
 // --- the day list the runtime publishes and the card previews ------------------------------------
 
 /** One calendar day of the result. */
@@ -639,6 +741,18 @@ export interface HolidaySource {
 }
 
 /**
+ * Every holiday of a scope in the window a day list is built from: the year before, the year and the year after.
+ *
+ * @param source the scope's holidays, per year
+ * @param year the reference year
+ * @returns the window's years and its holidays, all types
+ */
+export function scopeHolidays(source: HolidaySource, year: number): { years: number[]; raws: SourceHoliday[] } {
+  const years = [year - 1, year, year + 1];
+  return { years, raws: years.flatMap(y => source.getHolidays(y) ?? []) };
+}
+
+/**
  * The days the runtime publishes around `year` — the runtime's result and the card's preview are
  * built HERE, with the same window and the same steps: the holidays of the year before, the year and
  * the year after (a multi-day holiday and a bridge day cross the year boundary), the day list
@@ -652,7 +766,10 @@ export interface HolidaySource {
  * @param options.bridgeDays whether bridge days are added
  * @param options.country the country code (its weekend)
  * @param options.bridgeName the bridge-day name to publish
- * @returns the days keyed by calendar date, every raw holiday of the window, and the window's years
+ * @param options.otherAreaRules rule ids of the other areas ({@link currentExcludes}); without it the excluded
+ *   ids are taken as they are
+ * @returns the days keyed by calendar date, every raw holiday of the window, the window's years, and the
+ *   excludes under the ids the data carries today
  */
 export function buildScopeDays(
   source: HolidaySource,
@@ -663,15 +780,18 @@ export function buildScopeDays(
     bridgeDays: boolean;
     country: string;
     bridgeName: string;
+    otherAreaRules?: () => ReadonlySet<string>;
   },
-): { days: Map<string, HolidayDay>; raws: SourceHoliday[]; years: number[] } {
-  const years = [year - 1, year, year + 1];
-  const raws = years.flatMap(y => source.getHolidays(y) ?? []);
-  const days = buildDayMap(raws, { types: options.types, excludes: options.excludes });
+): { days: Map<string, HolidayDay>; raws: SourceHoliday[]; years: number[]; excludes: readonly string[] } {
+  const { years, raws } = scopeHolidays(source, year);
+  const excludes = options.otherAreaRules
+    ? currentExcludes(options.excludes, raws, options.otherAreaRules)
+    : options.excludes;
+  const days = buildDayMap(raws, { types: options.types, excludes });
   if (options.bridgeDays) {
     addBridgeDays(days, years, weekendDays(options.country), options.bridgeName);
   }
-  return { days, raws, years };
+  return { days, raws, years, excludes };
 }
 
 // --- dates for people ----------------------------------------------------------------------------

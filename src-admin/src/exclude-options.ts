@@ -7,8 +7,11 @@
 // copies and their parity guards are gone.
 import type Holidays from "date-holidays";
 import {
+  currentExcludes,
   formatDayMonth,
+  otherAreaRuleIds,
   pickHolidayLanguages,
+  scopeHolidays,
   type SourceHoliday,
   substituteBases,
   toHolidayId,
@@ -75,6 +78,37 @@ export function buildExcludeOptions(
   return Array.from(seen.entries())
     .sort((a, b) => a[1].date.substring(5).localeCompare(b[1].date.substring(5)))
     .map(([id, v]) => ({ id, label: `${v.name} (${formatDayMonth(v.date, options.dateFormat)})` }));
+}
+
+/**
+ * The stored excludes as the runtime applies them: an id whose rule a data update rewrote stands under
+ * the id the holiday has today (holiday-shared currentExcludes, over the runtime's three-year window), so
+ * the list shows the holiday as excluded instead of an orphan. Only shown — the new id is stored with the
+ * user's next change of the list.
+ *
+ * @param scope the scope
+ * @param stored the stored exclude ids
+ * @param options the year shown and the scope constructor
+ * @param options.referenceYear the year shown
+ * @param options.makeHolidays builds the scope's date-holidays instance
+ * @returns the ids to work with
+ */
+export function appliedExcludes(
+  scope: Omit<ScopeSelection, "types">,
+  stored: string[],
+  options: { referenceYear: number; makeHolidays?: MakeScopedHolidays },
+): string[] {
+  if (!scope.country || stored.length === 0) {
+    return stored;
+  }
+  const make = options.makeHolidays ?? makeScopedHolidays;
+  try {
+    const hd = make(scope.country, scope.state, scope.region);
+    const { raws } = scopeHolidays(hd, options.referenceYear);
+    return currentExcludes(stored, raws, () => otherAreaRuleIds(hd, scope.country, make));
+  } catch {
+    return stored;
+  }
 }
 
 /**

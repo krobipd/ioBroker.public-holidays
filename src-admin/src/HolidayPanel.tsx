@@ -5,7 +5,7 @@ import { I18n } from "@iobroker/gui-components";
 
 import Holidays from "date-holidays";
 import { buildPreviewHolidays, getCountryOptions, getRegionOptions, getStateOptions } from "./scope-options";
-import { buildExcludeOptions, computeInactiveIds, computeOrphanIds } from "./exclude-options";
+import { appliedExcludes, buildExcludeOptions, computeInactiveIds, computeOrphanIds } from "./exclude-options";
 import {
   enabledTypeKeys,
   HOLIDAY_TYPES,
@@ -67,7 +67,7 @@ export function HolidayPanel(props: HolidayPanelProps): React.JSX.Element {
   const storedCountry = readTrimmed(data, "country");
   const storedState = readTrimmed(data, "state");
   const region = readTrimmed(data, "region");
-  const excludeHolidays = readStringArray(data, "excludeHolidays");
+  const storedExcludes = readStringArray(data, "excludeHolidays");
   const includeBridgeDays = data.includeBridgeDays === true;
   const enabled = enabledTypeKeys(flag => data[flag]);
 
@@ -94,6 +94,12 @@ export function HolidayPanel(props: HolidayPanelProps): React.JSX.Element {
   // `…Options.length` guard: a stale state must stay visible even when the new country has no states.
   const staleState = storedState && !stateOption ? storedState : "";
   const staleRegion = region && !regionOption ? region : "";
+
+  const storedExcludeKey = storedExcludes.join(",");
+  const excludeHolidays = React.useMemo(
+    () => appliedExcludes({ country: scopeCountry, state, region }, storedExcludes, { referenceYear: year }),
+    [scopeCountry, state, region, storedExcludeKey, year],
+  );
 
   const enabledKey = enabled.join(",");
   const listOptions = { systemLanguage, referenceYear: year, dateFormat };

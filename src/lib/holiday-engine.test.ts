@@ -159,6 +159,16 @@ describe("unmatched excludes — warned only when the id exists nowhere in the c
     );
   });
 
+  it("an exclude whose rule a data update rewrote keeps acting and is not reported (HU 24 December)", () => {
+    // The rule was "12-24" in date-holidays 3.37.0; the data says "12-24 since 2026" today.
+    const eve = { referenceDate: makeDate("2027-12-24") };
+    const hu = { country: "HU", holidayTypes: ["public"] };
+    expect(compute(makeConfig(hu), ["en"], eve).today.isHoliday).toBe(true);
+    const result = compute(makeConfig({ ...hu, excludeHolidays: ["12-24"] }), ["en"], eve);
+    expect(result.today.isHoliday).toBe(false);
+    expect(result.unmatchedExcludes).toEqual([]);
+  });
+
   it("an id that exists nowhere in the country is reported", () => {
     const result = compute(
       makeConfig({ country: "AT", state: "2", excludeHolidays: ["11-11", "total_fake_xyz"] }),

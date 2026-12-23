@@ -148,10 +148,10 @@ deshalb nur den Feiertag an. Ein Ausschluss eines abgeschalteten Feiertagstyps b
 wird getrennt angezeigt: Er wirkt wieder, sobald der Typ eingeschaltet ist.
 
 Ein Ausschluss wird über eine interne Kennung gespeichert, die aus der Berechnungsregel des
-Feiertags stammt. Wird diese Regel durch ein späteres Datenupdate umbenannt oder entfernt — oder ist
-ein einmaliges Datum vorbei —, trifft der Ausschluss ins Leere: Der Adapter schreibt dann eine
-Warnung mit dem betroffenen Eintrag, und die Karte zeigt ihn als entfernbaren Chip unter der
-Auswahlliste.
+Feiertags stammt. Ändert ein späteres Datenupdate nur diese Regel, bleibt der Feiertag
+ausgeschlossen, solange er eindeutig derselbe ist. Entfernt das Update den Feiertag oder ist ein
+einmaliges Datum vorbei, trifft der Ausschluss ins Leere: Der Adapter schreibt dann eine Warnung mit
+dem betroffenen Eintrag, und die Karte zeigt ihn als entfernbaren Chip unter der Auswahlliste.
 
 Ausschlüsse greifen **vor** der Brückentagsberechnung: Wer einen Donnerstags-Feiertag ausschließt,
 verliert damit auch den zugehörigen Freitags-Brückentag.
@@ -193,8 +193,9 @@ Hand vergebener eigener Name wird dabei wieder überschrieben.
 Feiertagsnamen erscheinen in der ioBroker-Systemsprache, sofern die Feiertagsdaten diese Sprache
 führen, sonst auf Englisch — in den Datenpunkten wie in der Vorschau der Karte. Unterstützt sind
 elf Sprachen: Deutsch, Englisch, Spanisch, Französisch, Italienisch, Niederländisch, Polnisch,
-Portugiesisch, Russisch, Ukrainisch und Chinesisch. Die Ländernamen auf der Karte folgen der Sprache
-der Admin-Seite.
+Portugiesisch, Russisch, Ukrainisch und Chinesisch. Hat ein Land eigene Namen in dieser Sprache,
+gelten sie: „Christtag“ und „Stefanitag“ in Österreich, „Stephanstag“ in der Schweiz, „Labor Day“ in
+den USA. Die Ländernamen auf der Karte folgen der Sprache der Admin-Seite.
 
 ## Fehlersuche
 
