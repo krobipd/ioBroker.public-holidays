@@ -141,9 +141,10 @@ type is back on.
 
 An exclusion is stored by an internal id derived from the holiday's calculation rule. If a later
 data update only changes that rule, the holiday stays excluded as long as it is unambiguously the same
-one. If that is not clear, if the update removes the holiday, or if a one-off date has passed, the
-exclusion no longer matches anything: the adapter then writes a warning naming the stale entry, and the
-settings card shows it as a removable chip under the selection list.
+one. If that is not clear, the adapter guesses nothing: the holiday counts again, and a warning in the
+log names the entry, so you can exclude the holiday anew. An entry that no area of the country has any
+more is named in the log as well. The settings card shows every entry your location does not have as a
+removable chip under the selection list.
 
 Exclusions are applied **before** bridge days are worked out, so excluding a Thursday holiday also
 removes the Friday bridge day that came with it.

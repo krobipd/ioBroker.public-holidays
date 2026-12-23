@@ -172,9 +172,45 @@ describe("unmatched excludes — warned only when the id exists nowhere in the c
   it.each([
     ["the rule still holds in another area of the country", { country: "US" }, "06-19"],
     ["two holidays stand on the date", { country: "ER" }, "julian_01-06"],
-  ])("a holiday on the same date that is not clearly the excluded one is reported: %s", (_why, scope, id) => {
+    [
+      "the holiday bears the same name on another date (NZ Buller)",
+      { country: "NZ", state: "WTC", region: "Buller" },
+      "12-01_if_tuesdaywednesdaythursday_then_previous_monday_if_fridaysaturdaysunday_then_next_monday",
+    ],
+    [
+      "the data took the holiday away from the region alone (NZ Timaru)",
+      { country: "NZ", state: "CAN", region: "Timaru" },
+      "friday_after_2nd_tuesday_in_november",
+    ],
+  ])("an exclude that lost its holiday is not guessed but reported: %s", (_why, scope, id) => {
     const at = { referenceDate: makeDate("2026-12-23") };
     expect(compute(makeConfig({ ...scope, excludeHolidays: [id] }), ["en"], at).unmatchedExcludes).toEqual([id]);
+  });
+
+  it("a national holiday the new state does not have is not reported after a changed location", () => {
+    // US → US/CA: California has no Columbus Day; nothing there bears its name or stands on its date.
+    const at = { referenceDate: makeDate("2026-12-23") };
+    const columbusDay = "2nd_monday_in_october";
+    const ids = (state: string): string[] =>
+      createHolidaysInstance(makeConfig({ country: "US", state }))
+        .getHolidays(2026)
+        .map(h => toHolidayId(h.name, h.rule));
+    expect(ids("")).toContain(columbusDay);
+    expect(ids("CA")).not.toContain(columbusDay);
+    const california = makeConfig({ country: "US", state: "CA", excludeHolidays: [columbusDay] });
+    expect(compute(california, ["en"], at).unmatchedExcludes).toEqual([]);
+  });
+
+  it("once the new holiday is excluded as well, the leftover is not reported any more", () => {
+    const at = { referenceDate: makeDate("2026-12-23") };
+    const us = { country: "US", excludeHolidays: ["06-19"] };
+    const [juneteenth] = createHolidaysInstance(makeConfig(us))
+      .getHolidays(2027)
+      .filter(h => h.date.startsWith("2027-06-1") && h.type === "public")
+      .map(h => toHolidayId(h.name, h.rule));
+    expect(juneteenth).toMatch(/^06-19_/);
+    const both = { ...us, excludeHolidays: ["06-19", juneteenth] };
+    expect(compute(makeConfig(both), ["en"], at).unmatchedExcludes).toEqual([]);
   });
 
   it("an id that exists nowhere in the country is reported", () => {

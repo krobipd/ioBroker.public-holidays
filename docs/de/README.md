@@ -150,10 +150,10 @@ wird getrennt angezeigt: Er wirkt wieder, sobald der Typ eingeschaltet ist.
 
 Ein Ausschluss wird über eine interne Kennung gespeichert, die aus der Berechnungsregel des
 Feiertags stammt. Ändert ein späteres Datenupdate nur diese Regel, bleibt der Feiertag
-ausgeschlossen, solange er eindeutig derselbe ist. Ist das nicht eindeutig, entfernt das Update den
-Feiertag oder ist ein einmaliges Datum vorbei, trifft der Ausschluss ins Leere: Der Adapter schreibt
-dann eine Warnung mit dem betroffenen Eintrag, und die Karte zeigt ihn als entfernbaren Chip unter der
-Auswahlliste.
+ausgeschlossen, solange er eindeutig derselbe ist. Ist das nicht eindeutig, rät der Adapter nicht: Der
+Feiertag zählt wieder, und eine Warnung im Log nennt den Eintrag, damit du den Feiertag neu ausschließen
+kannst. Auch ein Eintrag, den kein Gebiet des Landes mehr kennt, steht im Log. Die Karte zeigt jeden
+Eintrag, den dein Standort nicht hat, als entfernbaren Chip unter der Auswahlliste.
 
 Ausschlüsse greifen **vor** der Brückentagsberechnung: Wer einen Donnerstags-Feiertag ausschließt,
 verliert damit auch den zugehörigen Freitags-Brückentag.
