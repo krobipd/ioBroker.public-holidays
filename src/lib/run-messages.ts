@@ -158,6 +158,17 @@ export function legacyStaysText(namespace: string, id: string, byCalendar: boole
     : `${stays}, other datapoints already live at ${namespace}.${id} — remove them there or change the calendar in the adapter settings`;
 }
 
+/**
+ * The warning for the folder of a deleted calendar that stays, because another calendar may record into the same series.
+ *
+ * @param gone the full id of the folder that stays
+ * @param living the full id of the other calendar's folder
+ * @returns the warning
+ */
+export function sharedRecordingText(gone: string, living: string): string {
+  return `${gone} belongs to a deleted calendar but stays: its recordings may be the same as those of ${living} — delete it by hand if you no longer need it`;
+}
+
 /** The warning when the list is empty. */
 export const NO_CALENDAR_TEXT = "No calendar is set up — add one in the adapter settings";
 

@@ -300,6 +300,18 @@ describe("treeChanges — what saving changes in the object tree", () => {
     expect(treeChanges(saved, [saved[0], auto({ uid: "c3", id: "two" })])).toEqual({ moves: [], removals: [] });
   });
 
+  it("a folder that came from another id goes, unless the new calendar at its id was there, too", () => {
+    const moved = [{ ...auto({ uid: "c1", id: "fr", name: "One" }), formerIds: ["de"] }];
+    const added = auto({ uid: "c3", id: "fr" });
+    expect(treeChanges(moved, [added])).toEqual({ moves: [], removals: [{ id: "fr", name: "One" }] });
+    expect(treeChanges(moved, [{ ...added, formerIds: ["de"] }]).removals).toEqual([]);
+  });
+
+  it("a folder that may share its recording with a calendar that stays is not listed as going", () => {
+    const list = [{ ...auto({ uid: "c1", id: "fr" }), formerIds: ["de"] }, auto({ uid: "c2", id: "de" })];
+    expect(treeChanges(list, [list[1]])).toEqual({ moves: [], removals: [] });
+  });
+
   it("a folder follows its calendar, never the id: a chain lists both moves", () => {
     // c1 takes the id c2 held so far, c2 has a new one — each folder goes with its own calendar
     const edited = [auto({ uid: "c1", id: "two" }), auto({ uid: "c2", id: "three" })];
@@ -338,8 +350,8 @@ describe("treeChanges — what saving changes in the object tree", () => {
 
 describe("repairUids — a list edited by hand", () => {
   const folders = [
-    { id: "one", uid: "c1" },
-    { id: "two", uid: "c2" },
+    { id: "one", uid: "c1", former: [] },
+    { id: "two", uid: "c2", former: [] },
   ];
 
   it.each([

@@ -1083,7 +1083,8 @@ export function takenIds(list: readonly Record<string, unknown>[], index: number
 // The uid in a folder's `native` binds it to its calendar (design decision 20): a calendar that gets
 // a new id takes its folder along, a deleted calendar takes it away. A folder whose calendar is gone
 // stays only when a calendar without a folder of its own now holds its id — the same datapoints live
-// on under the same ids.
+// on under the same ids. Not when they came from another id: they go on recording under that one, which
+// the new calendar knows nothing of, so the next calendar there would write into the same series.
 
 /** A calendar folder in the object tree. */
 export interface TreeFolder {
@@ -1091,6 +1092,8 @@ export interface TreeFolder {
   id: string;
   /** The calendar uid in its `native` ("" for none). */
   uid: string;
+  /** The ids its calendar had before, as its `native` notes them. */
+  former: readonly string[];
 }
 
 /** A calendar of the list as the tree sees it. */
@@ -1101,6 +1104,8 @@ export interface TreeCalendar {
   id: string;
   /** Whether the run publishes it: a valid id that no calendar before it holds. */
   usable: boolean;
+  /** The ids it had before ({@link formerIds}). */
+  former: readonly string[];
 }
 
 /** A folder that moves to the new id of its calendar. */
@@ -1137,15 +1142,27 @@ export function treeCalendars(list: readonly Record<string, unknown>[]): TreeCal
     if (usable) {
       seen.add(id);
     }
-    return { uid: isHeldTwice(uids, uids[i]) ? "" : uids[i], id, usable };
+    return { uid: isHeldTwice(uids, uids[i]) ? "" : uids[i], id, usable, former: formerIds(c) };
   });
+}
+
+/**
+ * Whether a calendar without a folder of its own may go on with the one a deleted calendar left at its id:
+ * not when that one came from an id the calendar never had — its recordings go on under that id.
+ *
+ * @param folder the folder at the calendar's id
+ * @param former the ids the calendar had before
+ * @returns true when the datapoints live on for the calendar
+ */
+export function mayTakeOver(folder: TreeFolder, former: readonly string[]): boolean {
+  return folder.former.every(id => id === folder.id || former.includes(id));
 }
 
 /**
  * What the calendar list does to the calendar folders: a folder whose calendar holds a new id moves
  * there; a folder whose calendar is gone goes, unless a calendar without a folder of its own holds
- * its id. A calendar whose id cannot be published leaves its folder untouched. Whether a target is free
- * is not decided here: the fleet's move master never writes over another object (datapoint-move.ts). Of
+ * its id and may take it over ({@link mayTakeOver}). A calendar whose id cannot be published leaves its
+ * folder untouched. Whether a target is free is not decided here: the fleet's move master never writes over another object (datapoint-move.ts). Of
  * two folders with one uid, the one at the calendar's id (else the first) is the calendar's; the other
  * counts as one without a calendar.
  *
@@ -1190,11 +1207,29 @@ export function planFolders(folders: readonly TreeFolder[], calendars: readonly 
       continue;
     }
     const holder = byId.get(f.id);
-    if (!holder || owned.has(holder.uid)) {
+    if (!holder || owned.has(holder.uid) || !mayTakeOver(f, holder.former)) {
       removals.push(f.id);
     }
   }
   return { moves, removals };
+}
+
+/**
+ * The folder that stays although a folder that would go has lived at one id with it, now or before: their
+ * datapoints can record into one series, and deleting the recorded values of one would delete the other's.
+ *
+ * @param id the folder that would go
+ * @param folders the calendar folders in the tree
+ * @param removals every folder that would go
+ * @returns the folder that stays, undefined when none shares an id
+ */
+export function sharesRecording(
+  id: string,
+  folders: readonly TreeFolder[],
+  removals: readonly string[],
+): TreeFolder | undefined {
+  const gone = [id, ...(folders.find(f => f.id === id)?.former ?? [])];
+  return folders.find(f => !removals.includes(f.id) && [f.id, ...f.former].some(held => gone.includes(held)));
 }
 
 /**

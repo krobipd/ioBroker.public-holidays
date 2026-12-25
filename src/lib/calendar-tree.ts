@@ -1,8 +1,17 @@
 import { moveDatapoints, type DatapointMoveAdapter, type ResumedMove } from "./datapoint-move";
 import { errText } from "./err-text";
-import { FIRST_CALENDAR_UID, planFolders, type TreeCalendar, type TreeFolder } from "./holiday-shared";
+import {
+  FIRST_CALENDAR_UID,
+  FORMER_IDS_KEY,
+  formerIds,
+  mayTakeOver,
+  planFolders,
+  sharesRecording,
+  type TreeCalendar,
+  type TreeFolder,
+} from "./holiday-shared";
 import type { KnownObjects } from "./known-objects";
-import { legacyStaysText, postponedMoveText } from "./run-messages";
+import { legacyStaysText, postponedMoveText, sharedRecordingText } from "./run-messages";
 import {
   CALENDAR_CHANNELS,
   ensureCalendarFolder,
@@ -66,7 +75,7 @@ export interface TreeChanges {
 /** The minimum of an object the pass reads. */
 interface StoredObject {
   type?: unknown;
-  native?: { uid?: unknown };
+  native?: Record<string, unknown>;
 }
 
 /**
@@ -124,7 +133,7 @@ function movesLegacyChannel(move: OpenPlace): boolean {
  *
  * @param known the own object tree, loaded
  * @param namespace the instance namespace
- * @returns id and uid of each calendar folder
+ * @returns id, uid and former ids of each calendar folder
  */
 export function calendarFolders(known: KnownObjects, namespace: string): TreeFolder[] {
   const folders: TreeFolder[] = [];
@@ -132,7 +141,8 @@ export function calendarFolders(known: KnownObjects, namespace: string): TreeFol
     const id = full.slice(namespace.length + 1);
     const obj = known.get(full) as StoredObject | undefined;
     if (!id.includes(".") && obj?.type === "folder" && obj.native && "uid" in obj.native) {
-      folders.push({ id, uid: typeof obj.native.uid === "string" ? obj.native.uid : "" });
+      const { uid } = obj.native;
+      folders.push({ id, uid: typeof uid === "string" ? uid : "", former: formerIds(obj.native) });
     }
   }
   return folders;
@@ -172,7 +182,7 @@ export function legacyChannels(known: KnownObjects, namespace: string): string[]
 
 /**
  * Where a calendar's folder is after the folder moves: its own folder wherever it stands, the folder a
- * deleted calendar left at its id, or its id while nothing lives there.
+ * deleted calendar left at its id when it may take that over, or its id while nothing lives there.
  *
  * @param known the own object tree
  * @param namespace the instance namespace
@@ -204,7 +214,10 @@ function folderHome(
   }
   const there = folders.find(f => f.id === id);
   if (there) {
-    return there.uid !== "" && calendars.some(c => c.uid === there.uid) ? { reason: "taken" } : id;
+    if (there.uid !== "" && calendars.some(c => c.uid === there.uid)) {
+      return { reason: "taken" };
+    }
+    return mayTakeOver(there, calendars.find(c => c.usable && c.id === id)?.former ?? []) ? id : { reason: "occupied" };
   }
   return !known.get(id) && known.ids(id).length === 0 ? id : { reason: "occupied" };
 }
@@ -213,8 +226,9 @@ function folderHome(
  * Bring the tree in line with the calendar list before the run publishes: the folders of deleted
  * calendars go, the folders of calendars with a new id move, and the tree of 0.20.x moves into the
  * folder of the first calendar — or goes, when that calendar was deleted; a calendar whose id cannot
- * be published leaves its folder untouched. Nothing is touched that belongs to an open move, and nothing is
- * deleted while the list is damaged: a folder without a calendar may be the one of the damaged entry.
+ * be published leaves its folder untouched. What a deleted calendar left stays, too, while a calendar lives
+ * where it once was ({@link sharesRecording}) — the log names it. Nothing is touched that belongs to an open
+ * move, and nothing is deleted while the list is damaged: a folder without a calendar may be the one of the damaged entry.
  *
  * @param adapter the adapter (object and state I/O, log)
  * @param known the own object tree, loaded; it follows every move
@@ -234,16 +248,30 @@ export async function reconcileCalendarTree(
 ): Promise<TreeChanges> {
   const ns = adapter.namespace;
   const removed: string[] = [];
-  const settled = calendarFolders(known, ns).filter(f => !touchesOpen(open, f.id));
-  const plan = planFolders(settled, calendars);
+  const all = calendarFolders(known, ns);
+  const plan = planFolders(
+    all.filter(f => !touchesOpen(open, f.id)),
+    calendars,
+  );
   for (const id of damaged ? [] : plan.removals) {
+    const shared = sharesRecording(id, all, plan.removals);
+    if (shared) {
+      adapter.log.warn(sharedRecordingText(`${ns}.${id}`, `${ns}.${shared.id}`));
+      continue;
+    }
     await known.remove(id, { recursive: true });
     removed.push(id);
   }
+  const going = plan.moves.filter(m => !touchesOpen(open, m.to));
+  for (const { uid, from } of going) {
+    // noted at the folder before it goes: its recordings stay under a former id also when its calendar has left the list
+    const former = calendars.find(c => c.uid === uid)?.former ?? [];
+    if (former.length > 0) {
+      await known.extend(from, { native: { [FORMER_IDS_KEY]: [...former] } });
+    }
+  }
   // one list, so the master sees a swap and a chain as a whole
-  const moves = plan.moves
-    .filter(m => !touchesOpen(open, m.to))
-    .map(m => ({ from: `${ns}.${m.from}`, to: `${ns}.${m.to}` }));
+  const moves = going.map(m => ({ from: `${ns}.${m.from}`, to: `${ns}.${m.to}` }));
   await moveDatapoints(adapter, moves, errText, {
     remove: movedAway(known),
     write: (id, obj) => known.replace(id, obj),

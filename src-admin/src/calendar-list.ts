@@ -10,6 +10,7 @@ import {
   isCalendarId,
   listDamage,
   planFolders,
+  sharesRecording,
   readTrimmed,
   standardIdOf,
   standardNameOf,
@@ -388,8 +389,9 @@ export interface FolderRemoval {
 /**
  * What saving changes in the object tree, by the rule the run applies (`planFolders`): each saved
  * calendar's folder follows its uid — it moves to the calendar's new id, or goes with a deleted
- * calendar unless a calendar without a folder of its own takes its id; a calendar whose id cannot be
- * saved moves nothing yet.
+ * calendar unless a calendar without a folder of its own takes its id and may go on with it, or a calendar
+ * that stays may record into the same series (`sharesRecording`); a calendar whose id cannot be saved moves
+ * nothing yet.
  *
  * @param original the calendars as saved
  * @param list the calendars as edited
@@ -401,10 +403,12 @@ export function treeChanges(
 ): { moves: FolderMove[]; removals: FolderRemoval[] } {
   const folders = treeCalendars(original)
     .filter(c => c.usable)
-    .map(c => ({ id: c.id, uid: c.uid }));
+    .map(({ id, uid, former }) => ({ id, uid, former }));
   const { moves, removals } = planFolders(folders, treeCalendars(list));
   return {
     moves,
-    removals: removals.map(id => ({ id, name: readTrimmed(original.find(c => c.id === id) ?? {}, "name") })),
+    removals: removals
+      .filter(id => !sharesRecording(id, folders, removals))
+      .map(id => ({ id, name: readTrimmed(original.find(c => c.id === id) ?? {}, "name") })),
   };
 }
