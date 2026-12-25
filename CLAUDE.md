@@ -103,11 +103,14 @@ test/date-holidays-tree.mjs → die Pakete, mit denen date-holidays rechnet, aus
 
 krobi's decisions for this adapter. The register with his verbatim words lives in the locked Werkbank tool tree; a change is a request to the Werkbank, never an edit here. Each guarded rule has a test under `src/decisions/`.
 
-- **P-01** Every release checks date-holidays and always ships its newest version, so that an existing installation gets it too.
+- **P-01** Every release ships the newest version of the holiday library that runs on the ioBroker standard valid at that time inside the adapter package. The settings page computes with exactly the same version. New holiday data arrives only with an adapter update.
 - **P-02** Every datapoint is always there; no setting creates or omits single datapoints.
 - **P-03** The log line names the next holiday's date in the system's date format; the datapoint `next.date` stays machine-readable (ISO).
 - **P-04** Every run writes one summary with the next holiday to the log, at level info.
 - **P-05** public-holidays is a purely offline holiday adapter (date-holidays) with no online calendar, school holidays or ICS subscriptions; it connects nowhere and therefore has no connection datapoint.
+- **P-06** In the system language, holidays carry the names customary in the country when the holiday library knows them, for example 'Christtag' in Austria.
+- **P-07** An excluded holiday stays excluded when new data only changes its rule and it is unambiguously the same one. If that is not clear, nothing is guessed and the adapter reports it in the log.
+- **P-08** The adapter builds a calendar's folder name from its location and holiday types, for example 'de-by-public'. When the user changes the location or the holiday types, this automatic folder name changes too. Once the user has changed the folder name in the adapter's settings, it always stays that way until the user changes or clears it; after clearing, the adapter builds it again. The datapoints move along with every change of the folder name. The calendar's name is free to choose as well. Left empty, it consists of country, state and region, nothing else.
 - **K1** One run a day (schedule mode), no long-running process.
 - **K2** date-holidays is the only data source, offline.
 - **K3** The admin card and the adapter compute with the same functions; the preview shows exactly what is published.
@@ -122,7 +125,7 @@ krobi's decisions for this adapter. The register with his verbatim words lives i
 - **K14** The card writes several fields in one write.
 - **K15** A value orphaned on opening is shown, never saved automatically.
 - **K16** The days follow the server clock; a different time zone shows only in the debug log.
-- **K17** The twelve areas date-holidays cannot load are warned about and marked in the card.
+- **K17** A country or area date-holidays cannot compute correctly is left out: the settings card does not offer it. If a calendar already has it, the adapter says so in the log and on the card.
 
 <!-- core-decisions:end -->
 

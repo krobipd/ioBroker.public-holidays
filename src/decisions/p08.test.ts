@@ -4,6 +4,8 @@
 // the adapter builds it again. The datapoints move along with every change of the folder name. The calendar's name is free
 // to choose as well. Left empty, it consists of country, state and region, nothing else.
 // (That a change in the settings changes the folder name is decided on the card: src-admin/src/decisions/p08.test.tsx.)
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@iobroker/adapter-core", async () => {
@@ -15,7 +17,6 @@ vi.mock("@iobroker/adapter-core", async () => {
   };
 });
 
-import manifest from "../../io-package.json";
 import type { FakeAdapter } from "../lib/adapter-fake";
 import * as mainModule from "../main";
 
@@ -129,6 +130,9 @@ describe("P-08 the folder name of a calendar", () => {
   });
 
   it("P-08: a new instance starts with the folder of its location and type", () => {
+    const manifest = JSON.parse(readFileSync(join(process.cwd(), "io-package.json"), "utf8")) as {
+      native: { calendars: Settings[] };
+    };
     const [first] = manifest.native.calendars;
     need(
       first.country === "" && first.typePublic && !first.typeBank,
