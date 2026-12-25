@@ -15,7 +15,7 @@ import {
 import type { CountryResolution } from "../../src/lib/country-codes.js";
 import { bridgeDayName, formatDayMonth, HOLIDAY_TYPES } from "../../src/lib/holiday-shared.js";
 import type { ExcludeOption } from "./exclude-options";
-import type { PreviewHoliday, ScopeOption } from "./scope-options";
+import { offeredOptions, type PreviewHoliday, type ScopeOption } from "./scope-options";
 
 /** Translates a card i18n key, with `%s` arguments. */
 export type Translate = (key: string, ...args: (string | number)[]) => string;
@@ -123,7 +123,7 @@ export interface LocationTierProps {
   staleState: string;
   /** A stored region the scope does not offer, "" for none. */
   staleRegion: string;
-  /** The chosen state or region is one date-holidays cannot load. */
+  /** The chosen country, state or region is one date-holidays cannot load. */
   unloadable: boolean;
   /** The resolution of the system country while no country is stored, null otherwise. */
   detected: CountryResolution | null;
@@ -143,31 +143,34 @@ export function LocationTier(props: LocationTierProps): React.JSX.Element {
   const { t, detected, staleState, staleRegion, onChangeMany } = props;
   const staleScope = [staleState, staleRegion].filter(Boolean);
   const countryLabel = (code: string): string => props.countryOptions.find(o => o.value === code)?.label ?? code;
+  const countryOptions = offeredOptions(props.countryOptions, props.countryOption);
+  const stateOptions = offeredOptions(props.stateOptions, props.stateOption);
+  const regionOptions = offeredOptions(props.regionOptions, props.regionOption);
   return (
     <Stage title={t("ph_hc_location_title")}>
       <Stack spacing={1.5}>
         <ScopePicker
           label={t("ph_hc_country_label")}
           placeholder={t("ph_hc_country_ph")}
-          options={props.countryOptions}
+          options={countryOptions}
           value={props.countryOption}
           // The narrower scope goes with the wider one, in the same write: a state code left
           // standing is valid in 12 other countries (NL/ZH → CH/ZH publishes Zurich's holidays
           // without a word) — audit finding B1.
           onPick={country => onChangeMany({ country, state: "", region: "" })}
         />
-        {props.stateOptions.length ? (
+        {stateOptions.length ? (
           <ScopePicker
             label={t("ph_hc_state_label")}
-            options={props.stateOptions}
+            options={stateOptions}
             value={props.stateOption}
             onPick={state => onChangeMany({ state, region: "" })}
           />
         ) : null}
-        {props.regionOptions.length ? (
+        {regionOptions.length ? (
           <ScopePicker
             label={t("ph_hc_region_label")}
-            options={props.regionOptions}
+            options={regionOptions}
             value={props.regionOption}
             onPick={region => onChangeMany({ region })}
           />

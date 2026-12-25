@@ -37,6 +37,8 @@
   "ph_cal_id_missing": "ID mancante",
   "ph_cal_id_taken": "ID già in uso",
   "ph_cal_id_rebuild": "Crea un nuovo ID",
+  "ph_cal_damaged": "L'elenco dei calendari salvato è danneggiato. Ripararlo prima di salvare.",
+  "ph_cal_repair": "Ripara l'elenco",
   "ph_cal_id_moves": "Si sposta al salvataggio, finora: %s",
   "ph_cal_no_name": "(senza nome)",
   "ph_cal_copy_suffix": " (copia)",
@@ -50,5 +52,6 @@
   "ph_tree_title": "Attenzione: il salvataggio modifica l'albero degli oggetti",
   "ph_tree_moves": "%s diventa %s",
   "ph_tree_deleted": "%s viene eliminata (calendario “%s”); per i punti dati registrati o utilizzati da un altro adattatore valgono le impostazioni in “Eliminazione dei punti dati”",
+  "ph_tree_damaged": "L'elenco dei calendari salvato è danneggiato. Al salvataggio viene eliminata la cartella di ogni calendario che non è nell'elenco qui sopra; per i punti dati registrati o utilizzati da un altro adattatore valgono le impostazioni in “Eliminazione dei punti dati”",
   "ph_tree_note": "I percorsi fissi negli script vanno adeguati a mano."
 }

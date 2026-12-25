@@ -37,6 +37,8 @@
   "ph_cal_id_missing": "缺少标识",
   "ph_cal_id_taken": "标识已被使用",
   "ph_cal_id_rebuild": "生成新的标识",
+  "ph_cal_damaged": "已保存的日历列表已损坏。请在保存前修复。",
+  "ph_cal_repair": "修复列表",
   "ph_cal_id_moves": "保存时迁移，原为：%s",
   "ph_cal_no_name": "（无名称）",
   "ph_cal_copy_suffix": "（副本）",
@@ -50,5 +52,6 @@
   "ph_tree_title": "注意：保存会更改对象树",
   "ph_tree_moves": "%s 变为 %s",
   "ph_tree_deleted": "%s 将被删除（日历“%s”）；对于被记录或被其他适配器使用的数据点，以“删除数据点”下的设置为准",
+  "ph_tree_damaged": "已保存的日历列表已损坏。保存时，不在上方列表中的每个日历的文件夹都会被删除；对于被记录或被其他适配器使用的数据点，以“删除数据点”下的设置为准",
   "ph_tree_note": "脚本中写死的路径需要你自己调整。"
 }

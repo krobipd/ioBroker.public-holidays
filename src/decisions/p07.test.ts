@@ -1,5 +1,6 @@
 // P-07 — an excluded holiday stays excluded when new data only changes its rule and it is clearly the same one. If that is
 // not clear, nothing is guessed, and the adapter reports it in the log.
+// (That the card shows the same: src-admin/src/decisions/p07.test.tsx.)
 import { describe, expect, it, vi } from "vitest";
 
 // The calendar library after a data update, reduced to the cases of the rule.
@@ -8,6 +9,8 @@ vi.mock("date-holidays", () => {
     name: string;
     rule: string;
     day: string;
+    /** A rule the area still lists for the holiday, without a day of its own. */
+    old?: string;
   }
   const ANNIVERSARY = "if tuesday,wednesday,thursday then previous monday if friday,saturday,sunday then next monday";
   const SHOW_DAY = { name: "Christchurch Show Day", rule: "friday after 2nd tuesday in November", day: "11-13" };
@@ -17,8 +20,8 @@ vi.mock("date-holidays", () => {
     day: "06-19",
   };
   const AREAS: Record<string, Entry[]> = {
-    // the rule of Christmas Eve was rewritten, it was "12-24"
-    HU: [{ name: "Christmas Eve", rule: "12-24 since 2026", day: "12-24" }],
+    // the rule of Christmas Eve was rewritten, it was "12-24" and still stands beside the new one
+    HU: [{ name: "Christmas Eve", rule: "12-24 since 2026", day: "12-24", old: "12-24" }],
     // "06-19" is the rule of another holiday in Texas
     US: [JUNETEENTH],
     "US/TX": [{ name: "Emancipation Day", rule: "06-19", day: "06-19" }, JUNETEENTH],
@@ -27,6 +30,13 @@ vi.mock("date-holidays", () => {
       { name: "Epiphany", rule: "01-06 and if sunday then next monday", day: "01-06" },
       { name: "Geez Christmas", rule: "01-06 since 2025", day: "01-06" },
     ],
+    // "09-24" is the rule of another holiday, which only one region has
+    ES: [],
+    "ES/CT": [],
+    "ES/CT/B": [{ name: "La Mercè", rule: "09-24", day: "09-24" }],
+    "ES/MD": [{ name: "Local day", rule: "09-24 since 2020", day: "09-24" }],
+    // the day itself; what was excluded is only the Monday it moves to
+    KE: [{ name: "Christmas Day", rule: "12-25", day: "12-25" }],
     AU: [],
     // Victoria had the date of South Australia until the update
     "AU/VIC": [{ name: "Labour Day", rule: "2nd monday in March", day: "03-09" }],
@@ -67,7 +77,7 @@ vi.mock("date-holidays", () => {
       return [];
     }
     getRules(): object[] {
-      return this.entries.map(({ rule }) => ({ rule }));
+      return this.entries.flatMap(({ rule, old }) => (old ? [{ rule: old }, { rule }] : [{ rule }]));
     }
     getHolidays(year: number): object[] {
       return this.entries.map(({ name, rule, day }) => ({
@@ -151,11 +161,22 @@ describe("P-07 an excluded holiday under new data", () => {
   it("P-07: only the rule changed and the holiday is clearly the same — it stays excluded", async () => {
     const day = new Date(2026, 11, 24, 0, 0, 30);
     need((await run("HU", day, [])).today.isHoliday === true, "the day is a holiday without the exclusion");
-    expect((await run("HU", day, ["12-24"])).today.isHoliday).toBe(false);
+    const { today, log } = await run("HU", day, ["12-24"]);
+    expect(today.isHoliday).toBe(false);
+    // it acts, so there is nothing to report
+    expect(log.join("\n")).not.toMatch(/(?<![\w-])12-24(?![\w-])/);
   });
 
   it.each([
     ["the old rule is another holiday's elsewhere in the country", "US", new Date(2026, 5, 19), "06-19"],
+    ["the old rule is another holiday's in one region only", "ES/MD", new Date(2026, 8, 24), "09-24"],
+    ["no area of the country has the rule any more", "US", new Date(2026, 5, 19), "03-01"],
+    [
+      "only the day it moves to was excluded, not the day itself",
+      "KE",
+      new Date(2026, 11, 25),
+      "12-25_if_sunday_then_next_monday",
+    ],
     ["two holidays stand on the date", "ER", new Date(2026, 0, 6), "01-06"],
     ["the holiday moved to another date in its state", "AU/VIC", new Date(2026, 2, 9), "1st_monday_in_october"],
     [

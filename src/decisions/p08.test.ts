@@ -13,6 +13,7 @@ vi.mock("@iobroker/adapter-core", async () => {
   };
 });
 
+import manifest from "../../io-package.json";
 import type { FakeAdapter } from "../lib/adapter-fake";
 import * as mainModule from "../main";
 
@@ -57,7 +58,14 @@ async function start(native: Settings, before?: FakeAdapter): Promise<FakeAdapte
       native: structuredClone(native),
     });
     stub.objects.set("system.config", { type: "config", common: { language: "de" }, native: {} });
-    await stub.emit("ready");
+    let done = false;
+    const run = stub.emit("ready").finally(() => (done = true));
+    // a run that deletes something waits on a timer for its report
+    while (!done) {
+      await new Promise(resolve => setImmediate(resolve));
+      stub.runTimers();
+    }
+    await run;
     return stub;
   } finally {
     vi.useRealTimers();
@@ -101,6 +109,12 @@ describe("P-08 the folder name of a calendar", () => {
     ["country, state and type", BAVARIA, "de-by-public"],
     ["region and several types", { ...AUGSBURG, typeBank: true, typeSchool: true }, "de-by-a-public-bank-school"],
     [
+      "every type",
+      { ...BAVARIA, typeBank: true, typeSchool: true, typeOptional: true, typeObservance: true },
+      "de-by-public-bank-school-optional-observance",
+    ],
+    ["the country of the system", { country: "", state: "", region: "", typePublic: true }, "system-public"],
+    [
       "bridge days and excluded holidays stay out",
       { ...BAVARIA, includeBridgeDays: true, excludeHolidays: ["01-06"] },
       "de-by-public",
@@ -110,6 +124,15 @@ describe("P-08 the folder name of a calendar", () => {
     const updated = await start(settings);
     const native = updated.objects.get(INSTANCE)?.native as { calendars?: Settings[] };
     expect(native.calendars?.map(c => c.id)).toEqual([folder]);
+  });
+
+  it("P-08: a new instance starts with the folder of its location and type", () => {
+    const [first] = manifest.native.calendars;
+    need(
+      first.country === "" && first.typePublic && !first.typeBank,
+      "it starts with the system country's public ones",
+    );
+    expect(first.id).toBe("system-public");
   });
 
   it("P-08: the datapoints move along when the folder name changes", async () => {
@@ -136,6 +159,15 @@ describe("P-08 the name of a calendar", () => {
   it("P-08: the user's own name is taken as it is", async () => {
     const calendar = { ...BAVARIA, uid: "a1", id: "de-by-public", name: "Oma Erna", nameAuto: false };
     expect(folders(await start({ calendars: [calendar] }))).toEqual({ "de-by-public": "Oma Erna" });
+  });
+
+  it("P-08: a new name reaches the folder that is there, an emptied one gives way to the location", async () => {
+    const calendar = { ...BAVARIA, uid: "a1", id: "de-by-public", nameAuto: false };
+    const first = await start({ calendars: [{ ...calendar, name: "Oma Erna" }] });
+    const renamed = await start({ calendars: [{ ...calendar, name: "Opa Kurt" }] }, first);
+    expect(folders(renamed)).toEqual({ "de-by-public": "Opa Kurt" });
+    const emptied = await start({ calendars: [{ ...calendar, name: "" }] }, renamed);
+    expect(folders(emptied)).toEqual({ "de-by-public": "Deutschland · Bayern" });
   });
 
   it("P-08: left empty it is made of country, state and region, nothing else", async () => {

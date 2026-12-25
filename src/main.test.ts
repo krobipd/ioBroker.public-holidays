@@ -1128,7 +1128,7 @@ describe("onReady — several calendars (multi-calendar)", () => {
     stub.supportsFeature = vi.fn(() => true);
     stub.getPluginInstance = vi.fn(() => null);
     const text =
-      "The calendar list in the settings is damaged — nothing was changed; open the adapter settings and save them";
+      "The calendar list in the settings is damaged — nothing was changed; repair it in the adapter settings, the page says what saving deletes";
 
     await internal.onReady();
 

@@ -37,6 +37,8 @@
   "ph_cal_id_missing": "ID ontbreekt",
   "ph_cal_id_taken": "ID is al in gebruik",
   "ph_cal_id_rebuild": "Nieuwe ID maken",
+  "ph_cal_damaged": "De opgeslagen kalenderlijst is beschadigd. Herstel deze voordat u opslaat.",
+  "ph_cal_repair": "Lijst herstellen",
   "ph_cal_id_moves": "Verhuist bij opslaan, tot nu toe: %s",
   "ph_cal_no_name": "(geen naam)",
   "ph_cal_copy_suffix": " (kopie)",
@@ -50,5 +52,6 @@
   "ph_tree_title": "Let op: bij opslaan verandert de objectboom",
   "ph_tree_moves": "%s wordt %s",
   "ph_tree_deleted": "%s wordt verwijderd (kalender “%s”); voor datapunten die worden geregistreerd of door een andere adapter worden gebruikt, gelden de instellingen onder “Datapunten verwijderen”",
+  "ph_tree_damaged": "De opgeslagen kalenderlijst is beschadigd. Bij het opslaan wordt de map verwijderd van elke kalender die niet in de lijst hierboven staat; voor datapunten die worden geregistreerd of door een andere adapter worden gebruikt, gelden de instellingen onder “Datapunten verwijderen”",
   "ph_tree_note": "Vaste paden in scripts moet je zelf aanpassen."
 }

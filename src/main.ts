@@ -2,7 +2,14 @@ import * as utils from "@iobroker/adapter-core";
 import { I18n } from "@iobroker/adapter-core";
 import { join } from "node:path";
 import { movedAway, openMoves, reconcileCalendarTree, touchesOpen } from "./lib/calendar-tree";
-import { calendarName, hasLegacySettings, legacyCalendar, legacyTakeover, usableCalendars } from "./lib/calendars";
+import {
+  calendarName,
+  hasLegacySettings,
+  legacyCalendar,
+  legacyTakeover,
+  takenOverList,
+  usableCalendars,
+} from "./lib/calendars";
 import { configuredCountry, parseConfig } from "./lib/config";
 import { resumeMoves } from "./lib/datapoint-move";
 import { errText } from "./lib/err-text";
@@ -16,7 +23,13 @@ import {
   emptyResult,
   logAvailableHolidays,
 } from "./lib/holiday-engine";
-import { pickHolidayLanguages, readCalendarList, treeCalendars } from "./lib/holiday-shared";
+import {
+  CALENDAR_LIST_KEY,
+  listDamage,
+  pickHolidayLanguages,
+  readCalendarList,
+  treeCalendars,
+} from "./lib/holiday-shared";
 import { migrateNativeKeys, type NativeKeyMigration } from "./lib/native-key-migration";
 import { REPORT_MS } from "./lib/object-removal";
 import {
@@ -24,6 +37,7 @@ import {
   DAMAGED_LIST_TEXT,
   forCalendar,
   hostZoneNote,
+  listDamageText,
   NO_CALENDAR_TEXT,
   scopeIssueText,
   skippedCalendarText,
@@ -31,7 +45,12 @@ import {
   systemCountryProblemText,
 } from "./lib/run-messages";
 import { failStart, SettingsError } from "./lib/start-failure";
-import { cleanupDeprecatedStates, ensureCalendarObjects, publishCalendarStates } from "./lib/state-publisher";
+import {
+  CALENDAR_CHANNELS,
+  cleanupDeprecatedStates,
+  ensureCalendarObjects,
+  publishCalendarStates,
+} from "./lib/state-publisher";
 import { getSystemConfig, type SystemConfig } from "./lib/system-config";
 import type { Calendar, ComputedHolidays } from "./lib/types";
 
@@ -59,22 +78,27 @@ export class PublicHolidaysAdapter extends utils.Adapter {
   /**
    * The settings migration of this start, in ONE write (each write of the own instance object costs a
    * restart): the keys of MIGRATIONS, and — on the first start after an update from 0.20.x — the
-   * takeover of the single calendar the whole instance was into the first entry of the calendar list.
+   * takeover of the single calendar the whole instance was into the calendar list (takenOverList).
    * Every old key is a rename source onto the list, so the list is written whichever of them the
-   * installation still holds, and every one of them is cleared in the same write; the manifest's
-   * default list, which the update added beside them, is replaced.
+   * installation still holds, and every one of them is cleared in the same write. When the instance
+   * cannot be read, this run works with the taken-over list, as it does after a failed write: the
+   * default list would move the tree to a folder it leaves again on the next start.
    *
    * @returns true when the instance object was written and the restart is coming
    */
   private async migrateSettings(): Promise<boolean> {
     const native = this.config as Record<string, unknown>;
-    let calendar: Record<string, unknown> | undefined;
+    let list: unknown[] | undefined;
     if (hasLegacySettings(native)) {
       const system = await getSystemConfig(this);
-      calendar = legacyCalendar(native, system.country ? resolveCountry(system.country).code : "");
+      const calendar = legacyCalendar(native, system.country ? resolveCountry(system.country).code : "");
+      list = takenOverList(native[CALENDAR_LIST_KEY], calendar);
     }
-    const takeover = legacyTakeover(() => (calendar ? [calendar] : undefined));
-    return await migrateNativeKeys(this, [...takeover, ...MIGRATIONS], errText);
+    const written = await migrateNativeKeys(this, [...legacyTakeover(() => list), ...MIGRATIONS], errText);
+    if (!written && list) {
+      native[CALENDAR_LIST_KEY] = list;
+    }
+    return written;
   }
 
   /**
@@ -178,6 +202,11 @@ export class PublicHolidaysAdapter extends utils.Adapter {
       if (list.length === 0) {
         this.log.warn(NO_CALENDAR_TEXT);
       }
+      // Nothing is deleted while an entry is damaged: a folder without a calendar may be that entry's.
+      const damage = listDamage(this.config as Record<string, unknown>);
+      for (const d of damage) {
+        this.log.warn(listDamageText(d));
+      }
       const { calendars, skipped } = usableCalendars(list);
       for (const s of skipped) {
         this.log.warn(skippedCalendarText(s));
@@ -203,7 +232,7 @@ export class PublicHolidaysAdapter extends utils.Adapter {
       // first calendar's folder (calendar-tree.ts); the pass says where each calendar lives now. The
       // values are read after the moves, so a moved value that did not change is not written again.
       await cleanupDeprecatedStates(this, known, id => touchesOpen(open, id));
-      const changes = await reconcileCalendarTree(this, known, treeCalendars(list), folders, open);
+      const changes = await reconcileCalendarTree(this, known, treeCalendars(list), folders, open, damage.length > 0);
       const stored = await this.getStatesAsync(`${this.namespace}.*`);
 
       const results: Array<{ id: string; computed: ComputedHolidays }> = [];
@@ -215,10 +244,18 @@ export class PublicHolidaysAdapter extends utils.Adapter {
           continue;
         }
         const { id, elsewhere } = home;
-        const computed = this.computeCalendar({ ...calendar, id }, sysConfig, systemCountry, systemCountryProblem);
+        // the lines name the place its datapoints live at: the instance itself while the whole tree of
+        // 0.20.x could not move
+        const place = elsewhere.size === CALENDAR_CHANNELS.length ? this.namespace : id;
+        const computed = this.computeCalendar(
+          { ...calendar, id: place },
+          sysConfig,
+          systemCountry,
+          systemCountryProblem,
+        );
         await ensureCalendarObjects(known, { ...folders[i], id }, elsewhere);
         await publishCalendarStates(this, stored, id, computed, elsewhere);
-        results.push({ id, computed });
+        results.push({ id: place, computed });
       }
 
       // Logged at info on every run — the start run and each daily schedule run — so the next

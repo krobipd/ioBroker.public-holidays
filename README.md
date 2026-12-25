@@ -159,6 +159,7 @@ Holidays that last several days (New Year holidays in Russia, Chuseok, Tết, Ei
 - Changed: Holidays carry the country's own names — "Christtag" and "Stefanitag" in Austria, "Stephanstag" in Switzerland, "Labor Day" in the US.
 - Changed: Requires js-controller 8.0.2 and Admin 8.3.27, the current stable.
 - Improved: An update or a changed calendar ID moves the datapoints into the new folder — values, recordings, rooms and functions stay with them.
+- Changed: If you record with the sql adapter, restart it once after the update.
 - New: Two settings decide what happens to a recorded datapoint when its calendar is deleted.
 - Improved: A calendar list in the settings that cannot be read now shows a notification in the admin.
 - Improved: An excluded holiday stays excluded when newer holiday data only changes the rule behind it.

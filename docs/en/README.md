@@ -43,9 +43,12 @@ Germany North Rhine-Westphalia public holidays side by side in one instance.
   `<country>[-<state>][-<region>]-<types>`, lower case, the types in the order public, bank, school,
   optional, observance — `de-by-school`, `at-bank`, `de-nw-public`. A calendar that follows the system
   country starts with `system`. Where a state or region code is only a number, its name stands instead:
-  Styria (code 6) gives `at-steiermark-public`. Two calendars with the same standard ID get `-2`, `-3` ….
+  Styria (code 6) gives `at-steiermark-public`. Two calendars with the same standard ID get `-2`, `-3` …. An ID another
+  calendar of the list had before counts as used, too, because that calendar's recording goes on under it;
+  a calendar may always go back to an ID of its own, and deleting it frees its IDs.
   Only a list edited by hand in the instance object can hold an empty ID or one used twice: the calendar
-  turns red, Save stays locked, and **Build a new ID** fixes it.
+  turns red, Save stays locked, and **Build a new ID** fixes it. While such a list holds a damaged entry,
+  the adapter deletes no folder and names the damage in the log.
 - **When country, state, region or holiday types change**, the folder moves on saving, with its values,
   rooms, functions, aliases and recording. Bridge days, exclusions and the name never move it, and a `-2`
   stays even when its twin is deleted; changing a setting back gives the saved folder back. Before you
@@ -203,9 +206,8 @@ An unknown state or region silently falls back to the broader level. The adapter
 warns: "State 'XX' is unknown for YY — using country-level holidays". Pick the entry from the
 dropdown rather than typing it. If a data update removed the entry you had stored, the settings
 card points it out above the dropdown and leaves your configuration untouched until you pick a new
-one. Twelve areas cannot be loaded by the holiday library at all (a known defect — ten islands of the
-Cook Islands, Timaru and Buller in New Zealand): the adapter uses the broader area's holidays and
-says so in the log and on the card.
+one. An area the holiday library cannot compute correctly is not offered on the card. If a calendar
+already has one, the adapter uses the broader area's holidays and says so in the log and on the card.
 
 **The day changes a few hours early or late.**
 The days follow the clock of the ioBroker host. A Docker container without a time zone runs on UTC

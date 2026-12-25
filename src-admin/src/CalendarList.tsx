@@ -22,7 +22,7 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { I18n } from "@iobroker/gui-components";
 
 import Holidays from "date-holidays";
-import { readCalendarList } from "../../src/lib/holiday-shared.js";
+import { listDamage, readCalendarList } from "../../src/lib/holiday-shared.js";
 import { resolveCountryName } from "../../src/lib/country-codes.js";
 import {
   addCalendar,
@@ -36,6 +36,7 @@ import {
   patchCalendar,
   rebuildCalendarId,
   removeCalendar,
+  repairUids,
   setCalendarName,
   treeChanges,
 } from "./calendar-list";
@@ -143,7 +144,8 @@ export interface CalendarListProps {
  * The calendars as a list that folds open, like lists in the admin elsewhere: a calendar open shows
  * its name (the one field the user types) and its folder in the object tree on top, below them the
  * five tiers of the single-calendar card. The folder's id is never typed — it follows location and
- * types; a folder that would move on saving shows in yellow below it and gathered below the list.
+ * types; a folder that would move on saving shows in yellow below it and gathered below the list. A list
+ * damaged by an edit by hand is repaired by a button, never on opening (K15).
  *
  * @param props the native records, the instance and the write callback
  */
@@ -185,6 +187,32 @@ export function CalendarList(props: CalendarListProps): React.JSX.Element {
       >
         {t("ph_cal_title")}
       </Typography>
+      {listDamage(data).length > 0 ? (
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ alignItems: "center", mb: 1 }}
+          data-testid="cal-damaged"
+        >
+          <ErrorIcon
+            color="error"
+            fontSize="small"
+          />
+          <Typography
+            variant="body2"
+            color="error"
+          >
+            {t("ph_cal_damaged")}
+          </Typography>
+          <Button
+            size="small"
+            onClick={() => write(repairUids(list))}
+            data-testid="cal-repair"
+          >
+            {t("ph_cal_repair")}
+          </Button>
+        </Stack>
+      ) : null}
       {list.length === 0 ? (
         <Typography
           variant="body2"
@@ -195,7 +223,8 @@ export function CalendarList(props: CalendarListProps): React.JSX.Element {
         </Typography>
       ) : null}
       {list.map((cal, index) => {
-        const uid = typeof cal.uid === "string" ? cal.uid : `#${index}`;
+        const first = list.findIndex(c => c.uid === cal.uid) === index;
+        const uid = typeof cal.uid === "string" && first ? cal.uid : `#${index}`;
         const id = typeof cal.id === "string" ? cal.id : "";
         const problem = idProblem(list, index);
         const move = moveOf(cal.uid);
@@ -268,7 +297,7 @@ export function CalendarList(props: CalendarListProps): React.JSX.Element {
                     </Typography>
                     <Button
                       size="small"
-                      onClick={() => write(rebuildCalendarId(list, index, ctx))}
+                      onClick={() => write(rebuildCalendarId(list, index, original, ctx))}
                       data-testid={`cal-${index}-rebuild`}
                     >
                       {t("ph_cal_id_rebuild")}
@@ -407,7 +436,8 @@ export interface TreeChangesBoxProps {
 
 /**
  * The red box right above the Save button: what saving changes in the object tree — every folder
- * that moves and every folder that goes with a deleted calendar. Empty while nothing changes.
+ * that moves and every folder that goes with a deleted calendar. Empty while nothing changes. Which
+ * folders a damaged saved list left behind the page cannot know, so it says what happens to them.
  *
  * @param props the native records and the instance
  */
@@ -417,7 +447,8 @@ export function TreeChangesBox(props: TreeChangesBoxProps): React.JSX.Element {
   const ctx = React.useMemo(() => namingContext(systemCountry, systemLanguage), [systemCountry, systemLanguage]);
   const original = readCalendarList(originalData) ?? [];
   const { moves, removals } = treeChanges(original, readCalendarList(data) ?? []);
-  if (moves.length === 0 && removals.length === 0) {
+  const damaged = listDamage(originalData).length > 0;
+  if (moves.length === 0 && removals.length === 0 && !damaged) {
     return <Box data-testid="tree-changes-none" />;
   }
   return (
@@ -431,6 +462,7 @@ export function TreeChangesBox(props: TreeChangesBoxProps): React.JSX.Element {
       >
         {t("ph_tree_title")}
       </Typography>
+      {damaged ? <Typography variant="body2">{t("ph_tree_damaged")}</Typography> : null}
       {moves.map(m => (
         <Typography
           key={`m-${m.uid}`}

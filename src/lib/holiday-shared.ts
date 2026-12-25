@@ -874,7 +874,75 @@ export function readCalendarList(native: Record<string, unknown>): Record<string
   if (!Array.isArray(list)) {
     return null;
   }
-  return list.filter((c): c is Record<string, unknown> => !!c && typeof c === "object" && !Array.isArray(c));
+  return list.filter(isCalendarRecord);
+}
+
+/**
+ * Whether an entry of the list is a calendar record at all.
+ *
+ * @param entry the entry
+ * @returns true for a plain object
+ */
+function isCalendarRecord(entry: unknown): entry is Record<string, unknown> {
+  return !!entry && typeof entry === "object" && !Array.isArray(entry);
+}
+
+/** What is wrong with a stored calendar list. */
+export interface ListDamage {
+  /**
+   * `list`: the setting holds no list; `entry`: an entry is no calendar; `uid`: a calendar has no uid; `twice`: it
+   * shares its uid with another one.
+   */
+  kind: "list" | "entry" | "uid" | "twice";
+  /** From 1: the place among all entries for `entry`, among the calendars else (as the card and the run count); 0 for `list`. */
+  position: number;
+}
+
+/**
+ * What only an edit by hand leaves behind: no list, an entry that is no calendar, a calendar without a uid
+ * or with the uid of another one. As long as there is any, nobody knows which folder belongs to a calendar
+ * of the list, so no folder is deleted (design decision 24); the card repairs it.
+ *
+ * @param native the instance's `native` record
+ * @returns each damage, none for a healthy list
+ */
+export function listDamage(native: Record<string, unknown>): ListDamage[] {
+  const list = native[CALENDAR_LIST_KEY];
+  if (!Array.isArray(list)) {
+    return [{ kind: "list", position: 0 }];
+  }
+  const entries = list.flatMap((entry: unknown, i): ListDamage[] =>
+    isCalendarRecord(entry) ? [] : [{ kind: "entry", position: i + 1 }],
+  );
+  const uids = list.filter(isCalendarRecord).map(uidOf);
+  const calendars = uids.flatMap((uid, i): ListDamage[] => {
+    if (!uid) {
+      return [{ kind: "uid", position: i + 1 }];
+    }
+    return isHeldTwice(uids, uid) ? [{ kind: "twice", position: i + 1 }] : [];
+  });
+  return [...entries, ...calendars];
+}
+
+/**
+ * The stored uid of a calendar.
+ *
+ * @param calendar the calendar record
+ * @returns the uid, "" for none
+ */
+function uidOf(calendar: Record<string, unknown>): string {
+  return typeof calendar.uid === "string" ? calendar.uid : "";
+}
+
+/**
+ * Whether more than one calendar holds a uid.
+ *
+ * @param uids the uids of the list
+ * @param uid the uid
+ * @returns true when it stands there twice
+ */
+function isHeldTwice(uids: readonly string[], uid: string): boolean {
+  return uids.indexOf(uid) !== uids.lastIndexOf(uid);
 }
 
 /**
@@ -982,6 +1050,48 @@ export function uniqueCalendarId(base: string, taken: ReadonlySet<string>): stri
   }
 }
 
+/** The key of a calendar record that holds the ids it was saved with before the current one. */
+export const FORMER_IDS_KEY = "formerIds";
+
+/**
+ * The ids a calendar had before. A damaged note counts as none.
+ *
+ * @param calendar the calendar record
+ * @returns the valid ids, in the order they were given up
+ */
+export function formerIds(calendar: Record<string, unknown>): string[] {
+  return readStringArray(calendar, FORMER_IDS_KEY).filter(isCalendarId);
+}
+
+/**
+ * The ids that are taken for a calendar: what every other calendar of the list holds, held when the list was
+ * saved, or held at any time before. A moved datapoint goes on recording under its first id, so a second
+ * calendar at that id would write into the same series, and deleting it would delete both. The rule reads no
+ * recording and always holds. A calendar that left the list takes nothing any more.
+ *
+ * @param list the calendars
+ * @param index the calendar the ids are taken for, -1 for a new one
+ * @param saved the calendars as saved, for a list that is being edited
+ * @returns the taken ids
+ */
+export function takenIds(
+  list: readonly Record<string, unknown>[],
+  index: number,
+  saved: readonly Record<string, unknown>[] = [],
+): Set<string> {
+  const ids = new Set<string>();
+  list.forEach((calendar, i) => {
+    if (i === index) {
+      return;
+    }
+    const uid = uidOf(calendar);
+    for (const c of [calendar, ...saved.filter(s => uid !== "" && uidOf(s) === uid)]) {
+      [c.id, ...formerIds(c)].filter(isCalendarId).forEach(id => ids.add(id));
+    }
+  });
+  return ids;
+}
+
 // --- the folders follow their calendars: one rule for the run and the card's red box ---------------
 //
 // The uid in a folder's `native` binds it to its calendar (design decision 20): a calendar that gets
@@ -999,7 +1109,7 @@ export interface TreeFolder {
 
 /** A calendar of the list as the tree sees it. */
 export interface TreeCalendar {
-  /** The calendar's uid ("" for none). */
+  /** The calendar's uid ("" for none, and for one that another calendar holds too: neither owns a folder). */
   uid: string;
   /** The calendar's id ("" when it holds none). */
   id: string;
@@ -1034,13 +1144,14 @@ export interface FolderPlan {
  */
 export function treeCalendars(list: readonly Record<string, unknown>[]): TreeCalendar[] {
   const seen = new Set<string>();
-  return list.map(c => {
+  const uids = list.map(uidOf);
+  return list.map((c, i) => {
     const id = typeof c.id === "string" ? c.id : "";
     const usable = isCalendarId(id) && !seen.has(id);
     if (usable) {
       seen.add(id);
     }
-    return { uid: typeof c.uid === "string" ? c.uid : "", id, usable };
+    return { uid: isHeldTwice(uids, uids[i]) ? "" : uids[i], id, usable };
   });
 }
 
@@ -1060,7 +1171,7 @@ export function planFolders(folders: readonly TreeFolder[], calendars: readonly 
   const byUid = new Map<string, TreeCalendar>();
   const byId = new Map<string, TreeCalendar>();
   for (const c of calendars) {
-    if (c.uid && !byUid.has(c.uid)) {
+    if (c.uid) {
       byUid.set(c.uid, c);
     }
     if (c.usable) {

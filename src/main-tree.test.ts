@@ -13,7 +13,9 @@ vi.mock("@iobroker/adapter-core", async () => {
   };
 });
 
+import manifest from "../io-package.json";
 import { type FakeAdapter, FakeTermination } from "./lib/adapter-fake";
+import { LEGACY_SETTING_KEYS } from "./lib/calendars";
 import { REPORT_MS } from "./lib/object-removal";
 import { CALENDAR_CHANNELS, CALENDAR_OBJECTS } from "./lib/state-publisher";
 import * as mainModule from "./main";
@@ -276,6 +278,174 @@ describe("the start moves the tree before it publishes", () => {
   });
 });
 
+describe("the takeover of 0.20.x into the calendar list, through the start", () => {
+  const OLD = { ...PREVIOUS_NATIVE, deleteRecordedStates: true, deleteRecordedHistory: false };
+  const own = (uid: string, id: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+    ...structuredClone(manifest.native.calendars[0]),
+    uid,
+    id,
+    name: uid,
+    nameAuto: false,
+    ...extra,
+  });
+
+  /**
+   * The first start after an update whose list the user already changed.
+   *
+   * @param calendars the list beside the keys of 0.20.x
+   * @param prepare more of the database before the start
+   * @returns the adapter, and the stored settings after the start
+   */
+  async function update(
+    calendars: unknown,
+    prepare: (stub: FakeAdapter) => void = () => undefined,
+  ): Promise<{ stub: FakeAdapter; native: Record<string, unknown>; list: Array<Record<string, unknown>> }> {
+    const stub = await start(s => {
+      s.config = structuredClone({ ...OLD, calendars });
+      s.objects.get(`system.adapter.${NS}`)!.native = structuredClone({ ...OLD, calendars });
+      seedCalendar(s, "");
+      prepare(s);
+    });
+    const native = stub.objects.get(`system.adapter.${NS}`)!.native as Record<string, unknown>;
+    return { stub, native, list: native.calendars as Array<Record<string, unknown>> };
+  }
+  const uidsAndIds = (list: Array<Record<string, unknown>>): unknown[] => list.map(c => [c.uid, c.id]);
+
+  it("the default calendar is replaced at its place, every other one stays", async () => {
+    // the card fills the automatic name when a field is changed and changed back
+    const untouched = { ...structuredClone(manifest.native.calendars[0]), name: "Systemland" };
+    const second = own("k2", "ch-public", { country: "CH" });
+    const { native, list } = await update([second, untouched]);
+    expect(uidsAndIds(list)).toEqual([
+      ["k2", "ch-public"],
+      ["c1", "de-by-public"],
+    ]);
+    expect(list[0]).toEqual(second);
+    expect(list[1]).toMatchObject({ country: "DE", state: "BY", name: "", nameAuto: true });
+    expect(native.country).toBeNull();
+  });
+
+  it("without the default calendar the one of 0.20.x comes last, with an id of its own", async () => {
+    const mine = own("k2", "de-by-public", { country: "DE", state: "BY" });
+    const { stub, native, list } = await update([mine]);
+    expect(uidsAndIds(list)).toEqual([
+      ["k2", "de-by-public"],
+      ["c1", "de-by-public-2"],
+    ]);
+    expect(list[0]).toEqual(mine);
+    // the restart: both are published, the old tree is the second one's and the log names where it went
+    stub.config = structuredClone(native);
+    await stub.emit("ready");
+    expect(infos(stub)).toContain(`Moved ${NS}.today → ${NS}.de-by-public-2.today`);
+    expect(ownIds(stub).filter(id => !id.includes("."))).toEqual(["de-by-public", "de-by-public-2"]);
+  });
+
+  it("an id another calendar held before is taken for the one of 0.20.x, too", async () => {
+    const mine = own("k2", "ch-public", { country: "CH", formerIds: ["de-by-public"] });
+    expect(uidsAndIds((await update([mine])).list)).toEqual([
+      ["k2", "ch-public"],
+      ["c1", "de-by-public-2"],
+    ]);
+    const damaged = { ...mine, formerIds: "de-by-public" };
+    expect(uidsAndIds((await update([damaged])).list)[1]).toEqual(["c1", "de-by-public"]);
+  });
+
+  it("a first calendar the user changed stays as it is, only the old keys go", async () => {
+    const changed = own("c1", "at-wien-public", { country: "AT", state: "9", excludeHolidays: ["05-01", "10-26"] });
+    const { native, list } = await update([own("k2", "ch-public"), changed]);
+    expect(list).toEqual([own("k2", "ch-public"), changed]);
+    expect(LEGACY_SETTING_KEYS.filter(key => native[key] !== null)).toEqual([]);
+  });
+
+  it("a setting that holds no list is not written over", async () => {
+    const ended = await update("broken").catch((err: unknown) => err);
+    expect((ended as FakeTermination).exitCode).toBe(11);
+  });
+
+  it("the instance cannot be read: the run works with the taken-over list, the tree moves once", async () => {
+    let broken = true;
+    const { stub, native } = await update(structuredClone(manifest.native.calendars), s => {
+      const read = s.getForeignObjectAsync.bind(s);
+      s.getForeignObjectAsync = (id: string) =>
+        broken && id === `system.adapter.${NS}` ? Promise.reject(new Error("the database is busy")) : read(id);
+    });
+    expect(native.country).toBe("DE");
+    expect(infos(stub).filter(l => l.startsWith("Moved"))).toEqual(LEGACY_MOVES);
+    broken = false;
+    stub.lines.length = 0;
+    stub.config = structuredClone(native);
+    await stub.emit("ready");
+    stub.config = structuredClone(stub.objects.get(`system.adapter.${NS}`)!.native as Record<string, unknown>);
+    await stub.emit("ready");
+    expect(infos(stub).filter(l => l.startsWith("Moved"))).toEqual([]);
+    expect(ownIds(stub).filter(id => !id.includes("."))).toEqual(["de-by-public"]);
+  });
+});
+
+describe("a damaged entry of the calendar list deletes and moves nothing", () => {
+  const entry = (uid: unknown, id: string): Record<string, unknown> => ({
+    ...(settings({ uid: uid as string, id }).calendars as Record<string, unknown>[])[0],
+  });
+  const all = ["aa", "bb"].flatMap(id => [id, ...CALENDAR_OBJECTS.map(o => `${id}.${o.rel}`)]).sort();
+  const NO_ENTRY = "Entry 1 of the calendar list is no calendar";
+  const NO_UID = "Calendar 1 has lost its internal uid";
+  const TWICE = (n: number): string => `Calendar ${n} has the internal uid of another calendar`;
+
+  it.each([
+    ["null", [null, entry("c2", "bb")], [NO_ENTRY]],
+    ["a text", ["text", entry("c2", "bb")], [NO_ENTRY]],
+    ["a list", [[entry("c1", "aa")], entry("c2", "bb")], [NO_ENTRY]],
+    ["no uid", [entry(undefined, "aa"), entry("c2", "bb")], [NO_UID]],
+    ["an empty uid", [entry("", "aa"), entry("c2", "bb")], [NO_UID]],
+    ["a uid that is no text", [entry(1, "aa"), entry("c2", "bb")], [NO_UID]],
+    ["one uid twice", [entry("c1", "aa"), entry("c1", "bb")], [TWICE(1), TWICE(2)]],
+    ["one uid twice, the other way round", [entry("c1", "bb"), entry("c1", "aa")], [TWICE(1), TWICE(2)]],
+  ])("%s: both folders stay with their uids over two starts, the log names it", async (_name, calendars, named) => {
+    const stub = await start(s => {
+      s.config = { calendars, deleteRecordedStates: true, deleteRecordedHistory: true };
+      for (const [id, uid] of [
+        ["aa", "c1"],
+        ["bb", "c2"],
+      ]) {
+        s.objects.set(`${NS}.${id}`, { type: "folder", common: { name: "Test" }, native: { uid } });
+        seedCalendar(s, id);
+      }
+    });
+    // the calendars of these tests hold no holiday type, which the run names too
+    const warnings = stub.lines.filter(l => l.level === "warn" && !l.message.includes("No holiday type"));
+    expect(warnings.map(l => l.message.split(" — ")[0])).toEqual(named);
+    await stub.emit("ready");
+    expect(ownIds(stub)).toEqual(all);
+    expect(["aa", "bb"].map(id => stub.objects.get(`${NS}.${id}`)?.native)).toEqual([{ uid: "c1" }, { uid: "c2" }]);
+  });
+
+  it("a doubled uid moves no folder, and the tree of 0.20.x stays", async () => {
+    const stub = await start(s => {
+      s.config = { calendars: [entry("c1", "cc"), entry("c1", "dd")], deleteRecordedStates: true };
+      s.objects.set(`${NS}.aa`, { type: "folder", common: { name: "Test" }, native: { uid: "c1" } });
+      seedCalendar(s, "aa");
+      seedCalendar(s, "");
+    });
+    expect(ownIds(stub)).toEqual(expect.arrayContaining(["aa", "aa.next.date", "today", "next.date"]));
+    expect(infos(stub).filter(l => l.startsWith("Moved"))).toEqual([]);
+  });
+});
+
+describe("the log names what stays where it is", () => {
+  it("the whole tree of 0.20.x stays: one warning, and the summary does not name the folder", async () => {
+    const stub = await start(s => {
+      s.config = settings({ uid: "c1", id: "cal" });
+      s.objects.set(`${NS}.cal`, { type: "folder", common: { name: "mine" }, native: {} });
+      seedCalendar(s, "");
+    });
+    expect(stub.lines.filter(l => l.level === "warn" && l.message.includes("0.20")).map(l => l.message)).toEqual([
+      `The datapoints of version 0.20 stay directly below ${NS}, other datapoints already live at ${NS}.cal — remove them there or change the calendar in the adapter settings`,
+    ]);
+    expect(infos(stub).some(l => l.startsWith("cal: "))).toBe(false);
+    expect(infos(stub).some(l => l.startsWith(`${NS}: Today`))).toBe(true);
+  });
+});
+
 describe("a calendar whose move has no free target lives on under its old id", () => {
   const entry = (uid: string, id: string): Record<string, unknown> => ({
     ...(settings({ uid, id }).calendars as Record<string, unknown>[])[0],
@@ -370,7 +540,7 @@ describe("a calendar whose move has no free target lives on under its old id", (
     });
     expect(kept(stub)).toEqual({ "aa-public": ["c1", "of c1"] });
     expect(warnings).toContain(
-      "Calendar 2 cannot use the folder 'aa-public', other datapoints already live there — skipped; remove them or correct the calendar list in the adapter settings",
+      "Calendar 2 cannot use the folder 'aa-public' yet, another calendar of the list still lives there — skipped in this run",
     );
   });
 
@@ -467,4 +637,39 @@ describe("a move that cannot be completed stays open and loses nothing", () => {
     expect(stub.objects.get(`${NS}.bb`)?.native).toEqual({ uid: "c1" });
     expect(stub.states.get(`${NS}.bb.next.date`)).toMatchObject({ val: "", ts: TS, lc: LC });
   });
+
+  it.each(["aa_moving.next.date", "aa.next.date", "bb.next.date"])(
+    "a swap that fails twice at %s: every calendar ends with the datapoints it began with",
+    async refused => {
+      // the calendar whose folder steps aside stands first in the list, only then the second one reached for its folder
+      const before = { c1: "aa", c2: "bb" };
+      const after = { c1: "bb", c2: "aa" };
+      const recordingOf = (stub: FakeAdapter, id: string): unknown =>
+        (stub.objects.get(`${NS}.${id}.next.name`)?.common as { custom?: unknown } | undefined)?.custom;
+      const { stub, repair } = await refusing(refused, s => {
+        s.config = {
+          calendars: Object.entries(after).map(([uid, id]) => (settings({ uid, id }).calendars as unknown[])[0]),
+        };
+        for (const [uid, id] of Object.entries(before)) {
+          s.objects.set(`${NS}.${id}`, { type: "folder", common: { name: "Test" }, native: { uid } });
+          seedCalendar(s, id);
+          const name = s.objects.get(`${NS}.${id}.next.name`)!;
+          name.common = {
+            ...(name.common as object),
+            custom: { "sql.0": { enabled: true, aliasId: `series.${uid}` } },
+          };
+        }
+      });
+      await stub.emit("ready");
+      repair();
+      await stub.emit("ready");
+      await stub.emit("ready");
+      const both = ["aa", "bb"].flatMap(id => [id, ...CALENDAR_OBJECTS.map(o => `${id}.${o.rel}`)]);
+      expect(ownIds(stub)).toEqual(both.sort());
+      for (const [uid, id] of Object.entries(after)) {
+        expect(stub.objects.get(`${NS}.${id}`)?.native).toEqual({ uid });
+        expect(recordingOf(stub, id)).toEqual({ "sql.0": { enabled: true, aliasId: `series.${uid}` } });
+      }
+    },
+  );
 });

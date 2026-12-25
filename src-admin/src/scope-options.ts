@@ -24,9 +24,22 @@ export interface ScopeOption {
   label: string;
   /**
    * The key is written in mixed case, which date-holidays cannot load (it upper-cases every key and
-   * silently falls back to the broader scope) — the card says so instead of pretending.
+   * silently falls back to the broader scope) — a picker leaves it out (`offeredOptions`), and the card
+   * says so for one that is already stored.
    */
   unloadable?: boolean;
+}
+
+/**
+ * The options a picker offers: a scope date-holidays cannot compute is left out, except the one that is
+ * already stored — it stays visible, with the card's note, until the user picks another.
+ *
+ * @param options every option of the level
+ * @param stored the option of the stored value, null for none
+ * @returns the options to offer
+ */
+export function offeredOptions(options: ScopeOption[], stored: ScopeOption | null): ScopeOption[] {
+  return options.filter(o => !o.unloadable || o.value === stored?.value);
 }
 
 type MakeHolidays = () => Holidays;

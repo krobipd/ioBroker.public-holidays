@@ -389,8 +389,8 @@ describe("the calendar list", () => {
     expect(writes).toHaveLength(1);
     const list = calendarsOf(writes[0]);
     expect(list).toHaveLength(3);
+    expect(["c1", "c2", undefined]).not.toContain(list[2].uid);
     expect(list[2]).toMatchObject({
-      uid: "c3",
       country: "",
       typePublic: true,
       typeBank: false,
@@ -407,7 +407,7 @@ describe("the calendar list", () => {
     click(byTestId(el, "cal-add")!);
     await settle(100);
 
-    expect(calendarsOf(writes[0])[1].uid).toBe("c3");
+    expect(["c1", "c2", undefined]).not.toContain(calendarsOf(writes[0])[1].uid);
   });
 
   it("copies a calendar below it with all settings, the name with the suffix, the standard folder", async () => {
@@ -419,7 +419,8 @@ describe("the calendar list", () => {
 
     const list = calendarsOf(writes[0]);
     expect(list.map(c => c.id)).toEqual(["one", "de-public", "two"]);
-    expect(list[1]).toMatchObject({ uid: "c3", name: "One (copy)", nameAuto: false, country: "DE", typePublic: true });
+    expect(["c1", "c2", undefined]).not.toContain(list[1].uid);
+    expect(list[1]).toMatchObject({ name: "One (copy)", nameAuto: false, country: "DE", typePublic: true });
   });
 
   it("deletes a calendar at once, without asking", async () => {
@@ -523,6 +524,29 @@ describe("the calendar list", () => {
     expect(errors[errors.length - 1]).toBeUndefined();
   });
 
+  it.each([
+    ["an entry that is no calendar", { calendars: [null, ...calendarsOf(two)] }, 2],
+    ["a missing uid", native({ ...calendarsOf(two)[0], uid: undefined }, calendarsOf(two)[1]), 2],
+    ["a uid held twice", native(calendarsOf(two)[0], { ...calendarsOf(two)[1], uid: "c1" }), 2],
+    ["no list at all", { calendars: "broken" }, 0],
+  ])("%s: opening writes nothing and locks Save, the button repairs the list", async (_name, damaged, count) => {
+    const { container: el, writes, errors } = await mount(damaged);
+    await settle(100);
+    expect(writes).toHaveLength(0);
+    expect(errors[errors.length - 1]).toBe(en.ph_cal_damaged);
+    expect(byTestId(el, "cal-damaged")?.textContent).toContain(en.ph_cal_damaged);
+
+    click(byTestId(el, "cal-repair")!);
+    await settle(100);
+    expect(writes).toHaveLength(1);
+    const uids = calendarsOf(writes[0]).map(c => c.uid);
+    expect(uids).toHaveLength(count);
+    expect(new Set(uids).size).toBe(count);
+    expect(uids).not.toContain(undefined);
+    expect(errors[errors.length - 1]).toBeUndefined();
+    expect(byTestId(el, "cal-damaged")).toBeNull();
+  });
+
   it("a folder that would move shows in yellow under the folder and gathered below the list", async () => {
     const saved = native(calendar({ country: "DE", typePublic: true }, { id: "de-public" }));
     const { container: el } = await mount(
@@ -553,6 +577,21 @@ describe("the box above the Save button", () => {
       en.ph_tree_moves.replace("%s", "public-holidays.0.one").replace("%s", "public-holidays.0.uno"),
     );
     expect(box).toContain(en.ph_tree_deleted.replace("%s", "public-holidays.0.two").replace("%s", "Two"));
+  });
+
+  it("a damaged saved list: it says before saving that the folders outside the list go", async () => {
+    for (const damaged of [{ calendars: "broken" }, { calendars: [null, calendarsOf(saved)[1]] }]) {
+      const { container: el } = await mount(native(calendarsOf(saved)[1]), undefined, {
+        saved: damaged,
+        component: TreeChanges,
+      });
+      expect(byTestId(el, "tree-changes")?.textContent).toContain(en.ph_tree_damaged);
+    }
+    const { container: healthy } = await mount(native(calendarsOf(saved)[0]), undefined, {
+      saved,
+      component: TreeChanges,
+    });
+    expect(byTestId(healthy, "tree-changes")?.textContent).not.toContain(en.ph_tree_damaged);
   });
 
   it("stays empty while saving changes nothing in the tree", async () => {

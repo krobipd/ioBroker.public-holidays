@@ -209,7 +209,7 @@ export interface CalendarFolder {
   id: string;
   /** The folder name. */
   name: string;
-  /** The calendar's uid ("" when the settings carry none). */
+  /** The calendar's uid ("" when the settings carry none, or one that another calendar holds too). */
   uid: string;
 }
 
@@ -238,13 +238,16 @@ function placeOf(folderId: string, rel: string, elsewhere: ElsewhereChannels): s
 
 /**
  * Create or bring up to date the folder object of one calendar — before anything moves into it, and
- * ahead of its 17 objects.
+ * ahead of its 17 objects. A calendar without a uid (a damaged list) leaves the folder the uid it carries:
+ * it is what finds the folder again once the list is repaired.
  *
  * @param known the adapter's own object tree
  * @param folder the calendar's folder
  */
 export async function ensureCalendarFolder(known: KnownObjects, folder: CalendarFolder): Promise<void> {
-  await known.extend(folder.id, { type: "folder", common: { name: folder.name }, native: { uid: folder.uid } });
+  const carried = (known.get(folder.id) as { native?: { uid?: unknown } } | undefined)?.native?.uid;
+  const uid = folder.uid || (typeof carried === "string" ? carried : "");
+  await known.extend(folder.id, { type: "folder", common: { name: folder.name }, native: { uid } });
 }
 
 /**

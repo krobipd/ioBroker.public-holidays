@@ -129,8 +129,9 @@ export interface ScopeIssue {
    * broader scope instead — 12 scopes up to 3.38.0 (ten islands of the Cook Islands, NZ Timaru and
    * Buller), measured: all twelve yielded exactly the parent's holidays; 3.38.1 upper-cased them
    * (measured on 3.40.1 and 4.0.1: no mixed-case key left). Nothing the adapter passes reaches such a key.
+   * `unloadableCountry`: the same for the country's own key — nothing broader stands in for it.
    */
-  kind: "country" | "state" | "region" | "unloadable";
+  kind: "country" | "state" | "region" | "unloadable" | "unloadableCountry";
 }
 
 /**
@@ -162,7 +163,8 @@ export function detectScopeIssue(
   referenceDate: Date = new Date(),
 ): ScopeIssue | null {
   if (hd.getHolidays(referenceDate.getFullYear()).length === 0) {
-    return { kind: "country" };
+    const country = findKey(hd.getCountries(), config.country);
+    return { kind: country !== undefined && !isLoadableScopeKey(country) ? "unloadableCountry" : "country" };
   }
   const state = config.state ? findKey(hd.getStates(config.country), config.state) : undefined;
   if (config.state && state === undefined) {

@@ -7,10 +7,13 @@ import {
   FIRST_CALENDAR_UID,
   freshCalendarFields,
   isCalendarId,
+  readCalendarList,
   readTrimmed,
   standardIdOf,
   standardNameOf,
+  takenIds,
   treeCalendars,
+  uniqueCalendarId,
 } from "./holiday-shared";
 import type { NativeKeyRename } from "./native-key-migration";
 import type { Calendar } from "./types";
@@ -19,7 +22,7 @@ import type { Calendar } from "./types";
  * The takeover of 0.20.x for the fleet migration table: every settings key of the one calendar the whole
  * instance was is a rename source onto the calendar list. An update keeps those keys (js-controller never
  * deletes a native key) and adds the manifest's default list beside them; the first start writes the list
- * whichever of them the installation still holds, replaces the default list and clears every old key — in
+ * whichever of them the installation still holds ({@link takenOverList}) and clears every old key — in
  * the one write of migrateNativeKeys.
  *
  * @param list the calendar list the old keys become — called only while one of them holds a value
@@ -109,6 +112,53 @@ export function legacyCalendar(native: Record<string, unknown>, systemCountry: s
 }
 
 /**
+ * Whether a calendar is the manifest's default as an update adds it: nothing chosen, nothing named. The
+ * automatic name the card fills in is no change.
+ *
+ * @param calendar the calendar record
+ * @returns true while the user has not changed it
+ */
+function isDefaultCalendar(calendar: Record<string, unknown>): boolean {
+  const fresh = freshCalendarFields();
+  return (
+    calendar.uid === FIRST_CALENDAR_UID &&
+    (calendar.nameAuto === true || readTrimmed(calendar, "name") === "") &&
+    calendar.id === standardIdOf(calendarScope(fresh, ""), new Holidays()) &&
+    Object.entries(fresh).every(([key, value]) => JSON.stringify(calendar[key]) === JSON.stringify(value))
+  );
+}
+
+/**
+ * The whole calendar list after the takeover of 0.20.x. The user may have edited the list the update added
+ * before the first start, so only the untouched default is replaced, at its place; without a first calendar
+ * the one of 0.20.x comes last; one the user changed stays, and with it the whole list. The storage merges
+ * lists place by place, so no other place may shift. An id another calendar holds or
+ * held before gets the next free number ({@link takenIds}).
+ *
+ * @param current the stored list as the update left it
+ * @param calendar the calendar of 0.20.x ({@link legacyCalendar})
+ * @returns the list to store; undefined when the setting holds something that is no list — it stays as it is
+ */
+export function takenOverList(current: unknown, calendar: Record<string, unknown>): unknown[] | undefined {
+  if (current === undefined || current === null) {
+    return [calendar];
+  }
+  if (!Array.isArray(current)) {
+    return undefined;
+  }
+  const list = [...(current as unknown[])];
+  const records = readCalendarList({ [CALENDAR_LIST_KEY]: list }) ?? [];
+  const first = records.filter(c => c.uid === FIRST_CALENDAR_UID);
+  if (first.length > 0 && !first.every(isDefaultCalendar)) {
+    return list;
+  }
+  const place = first.length > 0 ? list.indexOf(first[0]) : list.length;
+  const taken = takenIds(records, records.indexOf(first[0]));
+  list[place] = { ...calendar, id: uniqueCalendarId(calendar.id as string, taken) };
+  return list;
+}
+
+/**
  * The name a calendar's folder carries: the stored one, else — a calendar whose settings were never
  * saved from the card, the manifest default, the update's first calendar — the standard name in the
  * system language, built by the same function the card uses.
@@ -129,10 +179,10 @@ export interface SkippedCalendar {
   /** Its position in the list, from 1. */
   position: number;
   /**
-   * `id`: no usable id; `duplicate`: a calendar before it holds the id; `occupied`: something else lives where its
-   * folder belongs; `moving`: an interrupted move of its datapoints is still open.
+   * `id`: no usable id; `duplicate`: a calendar before it holds the id; the others as the tree pass names them
+   * (`NoPlace` in calendar-tree.ts).
    */
-  reason: "id" | "duplicate" | "occupied" | "moving";
+  reason: "id" | "duplicate" | "occupied" | "taken" | "moving" | "held";
   /** The stored id, as far as it is text. */
   id: string;
 }

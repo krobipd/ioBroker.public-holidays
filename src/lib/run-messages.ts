@@ -1,7 +1,7 @@
 import type { SkippedCalendar } from "./calendars";
 import type { CountryResolution } from "./country-codes";
 import type { ScopeIssue } from "./holiday-engine";
-import { formatDateForDisplay } from "./holiday-shared";
+import { formatDateForDisplay, type ListDamage } from "./holiday-shared";
 import { oneLine } from "./log-text";
 import type { AdapterConfig, ComputedHolidays } from "./types";
 
@@ -38,6 +38,9 @@ export function scopeIssueText(issue: ScopeIssue, config: AdapterConfig): string
   const country = oneLine(config.country);
   if (issue.kind === "country") {
     return `Country '${country}' is not recognized — check the country setting`;
+  }
+  if (issue.kind === "unloadableCountry") {
+    return `date-holidays cannot load '${country}' (library defect) — no holidays are reported for it`;
   }
   if (issue.kind === "state") {
     return `State '${oneLine(config.state)}' is unknown for ${country} — using country-level holidays`;
@@ -111,7 +114,49 @@ export function forCalendar(id: string, text: string): string {
  * deleted, and the start ends (failStart: error line, notification, exit code 11).
  */
 export const DAMAGED_LIST_TEXT =
-  "The calendar list in the settings is damaged — nothing was changed; open the adapter settings and save them";
+  "The calendar list in the settings is damaged — nothing was changed; repair it in the adapter settings, the page says what saving deletes";
+
+/**
+ * The warning for a damaged entry of the calendar list (`listDamage`).
+ *
+ * @param damage what is damaged
+ * @returns the warning
+ */
+export function listDamageText(damage: ListDamage): string {
+  const what =
+    damage.kind === "entry"
+      ? `Entry ${damage.position} of the calendar list is no calendar`
+      : damage.kind === "uid"
+        ? `Calendar ${damage.position} has lost its internal uid`
+        : `Calendar ${damage.position} has the internal uid of another calendar`;
+  return `${what} — no folder is deleted until the list is repaired in the adapter settings`;
+}
+
+/**
+ * The warning for a folder whose move waits for one an earlier start left unfinished.
+ *
+ * @param from the folder, as full id
+ * @param to where it goes
+ * @returns the warning
+ */
+export function postponedMoveText(from: string, to: string): string {
+  return `${from} is not moved to ${to} yet, an unfinished move still holds one of these ids — the next start tries again`;
+}
+
+/**
+ * The warning when the whole tree of 0.20.x stays where it is.
+ *
+ * @param namespace the instance namespace
+ * @param id the first calendar's folder id
+ * @param byCalendar whether another calendar of the list lives there, else something the adapter does not know
+ * @returns the warning
+ */
+export function legacyStaysText(namespace: string, id: string, byCalendar: boolean): string {
+  const stays = `The datapoints of version 0.20 stay directly below ${namespace}`;
+  return byCalendar
+    ? `${stays}, another calendar of the list still lives at ${namespace}.${id}`
+    : `${stays}, other datapoints already live at ${namespace}.${id} — remove them there or change the calendar in the adapter settings`;
+}
 
 /** The warning when the list is empty. */
 export const NO_CALENDAR_TEXT = "No calendar is set up — add one in the adapter settings";
@@ -125,6 +170,12 @@ export const NO_CALENDAR_TEXT = "No calendar is set up — add one in the adapte
 export function skippedCalendarText(skipped: SkippedCalendar): string {
   if (skipped.reason === "occupied") {
     return `Calendar ${skipped.position} cannot use the folder '${oneLine(skipped.id)}', other datapoints already live there — skipped; remove them or correct the calendar list in the adapter settings`;
+  }
+  if (skipped.reason === "taken") {
+    return `Calendar ${skipped.position} cannot use the folder '${oneLine(skipped.id)}' yet, another calendar of the list still lives there — skipped in this run`;
+  }
+  if (skipped.reason === "held") {
+    return `Calendar ${skipped.position} ('${oneLine(skipped.id)}') is skipped in this run, an unfinished move still holds its folder — the next start tries again`;
   }
   if (skipped.reason === "moving") {
     return `Calendar ${skipped.position} ('${oneLine(skipped.id)}') is skipped in this run, the move of its datapoints is not complete yet — the next start tries again`;

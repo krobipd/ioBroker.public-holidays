@@ -182,11 +182,36 @@ function type(input: HTMLInputElement, text: string): void {
  * @returns the calendar as written
  */
 async function after(location: Data, change: (el: HTMLElement) => void): Promise<Data> {
+  return (await listAfter(location, change))[0];
+}
+
+/**
+ * All calendars after one action on the card.
+ *
+ * @param location where the one calendar applies before it
+ * @param change the action
+ * @returns the calendars as written
+ */
+async function listAfter(location: Data, change: (el: HTMLElement) => void): Promise<Data[]> {
   const { el, writes } = await mount(oneCalendar(location));
   change(el);
   await settle(100);
   need(writes.length > 0, "the action wrote the settings");
-  return (writes[writes.length - 1].calendars as Data[])[0];
+  return writes[writes.length - 1].calendars as Data[];
+}
+
+/**
+ * Presses a button of the card.
+ *
+ * @param el the mounted card
+ * @param testId the button's data-testid
+ */
+function press(el: HTMLElement, testId: string): void {
+  const button = el.querySelector(`[data-testid="${testId}"]`);
+  need(button, `the button "${testId}" is on the card`);
+  act(() => {
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
 }
 
 const BAVARIA = { country: "DE", state: "BY", region: "" };
@@ -225,12 +250,45 @@ describe("P-08 the folder name follows location and holiday types", () => {
     need(cal.typeBank === true, "the type is switched on");
     expect(cal.id).toBe("de-by-public-bank");
   });
+
+  it("P-08: a new calendar gets the folder of its location and type", async () => {
+    const list = await listAfter(BAVARIA, el => press(el, "cal-add"));
+    need(list.length === 2 && list[1].country === "", "a calendar of the system country is added");
+    expect(list[1].id).toBe("system-public");
+  });
+
+  it("P-08: a copied calendar gets it the same way", async () => {
+    const list = await listAfter(BAVARIA, el => press(el, "cal-0-copy"));
+    need(list.length === 2 && list[1].state === "BY", "the calendar is copied");
+    expect(list[1].id).toBe("de-by-public");
+  });
+});
+
+describe("P-08 a name the user did not choose", () => {
+  const AUTOMATIC = { ...BAVARIA, name: "Germany · Bayern", nameAuto: true };
+
+  it("P-08: follows the location", async () => {
+    const cal = await after(AUTOMATIC, el => pickNext(field(el, en.ph_hc_state_label)));
+    need(cal.state === "BE", "Berlin is picked");
+    expect(cal.name).toBe("Germany · Berlin");
+  });
+
+  it("P-08: holds no holiday type", async () => {
+    const cal = await after(AUTOMATIC, el => toggle(field(el, en.ph_hc_type_bank)));
+    need(cal.typeBank === true, "the type is switched on");
+    expect(cal.name).toBe("Germany · Bayern");
+  });
 });
 
 describe("P-08 nothing else changes the folder name", () => {
   it("P-08: the calendar's name is the user's to choose and leaves it alone", async () => {
     const cal = await after(BAVARIA, el => type(field(el, en.ph_cal_name), "Oma Erna"));
     expect(cal).toMatchObject({ name: "Oma Erna", id: FOLDER });
+  });
+
+  it("P-08: the user can empty the name", async () => {
+    const cal = await after(BAVARIA, el => type(field(el, en.ph_cal_name), ""));
+    expect(cal).toMatchObject({ name: "", id: FOLDER });
   });
 
   it("P-08: bridge days leave it alone", async () => {

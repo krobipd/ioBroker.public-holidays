@@ -6,6 +6,7 @@ import {
   LEGACY_SETTING_KEYS,
   legacyCalendar,
   legacyTakeover,
+  takenOverList,
   usableCalendars,
 } from "./calendars";
 import { CALENDAR_LIST_KEY, HOLIDAY_TYPES, readCalendarList } from "./holiday-shared";
@@ -110,6 +111,27 @@ describe("readCalendarList", () => {
       { id: "a" },
       { id: "b" },
     ]);
+  });
+});
+
+describe("takenOverList — the calendar of 0.20.x in the list as the update left it", () => {
+  const old = legacyCalendar({ country: "DE", state: "BY" }, "AT");
+
+  it("without a list it is the list, and something that is no list stays", () => {
+    expect(takenOverList(undefined, old)).toEqual([old]);
+    expect(takenOverList(null, old)).toEqual([old]);
+    expect(takenOverList("broken", old)).toBeUndefined();
+  });
+
+  it("an entry that is no calendar keeps its place, the storage merges lists place by place", () => {
+    const mine = { uid: "k2", id: "ch-public" };
+    expect(takenOverList([null, mine], old)).toEqual([null, mine, old]);
+  });
+
+  it("changes nothing in the list it is given", () => {
+    const list = [{ uid: "k2", id: "ch-public" }];
+    takenOverList(list, old);
+    expect(list).toEqual([{ uid: "k2", id: "ch-public" }]);
   });
 });
 

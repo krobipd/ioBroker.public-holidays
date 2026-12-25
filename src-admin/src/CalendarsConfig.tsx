@@ -3,7 +3,7 @@ import type React from "react";
 import { ConfigGeneric, type ConfigGenericProps, type ConfigGenericState } from "@iobroker/json-config";
 import { I18n } from "@iobroker/gui-components";
 
-import { CALENDAR_LIST_KEY, readCalendarList } from "../../src/lib/holiday-shared.js";
+import { CALENDAR_LIST_KEY, listDamage, readCalendarList } from "../../src/lib/holiday-shared.js";
 import { type CalendarRecord, idProblem } from "./calendar-list";
 import { CalendarList } from "./CalendarList";
 
@@ -38,8 +38,8 @@ export function namespaceOf(props: ConfigGenericProps): string {
  * jsonConfig `type: custom` mount for the calendar list. It owns the `calendars` field and writes
  * the whole list in ONE whole-record write: `ConfigGeneric.onChange` snapshots `props.data` per
  * call, so two calls in the same tick both start from the unchanged record and the second write
- * wins (measured against `@iobroker/json-config` 9.0.16 — audit finding B1). An id that is empty or
- * held twice is reported through `onError`, which keeps the Save button locked.
+ * wins (measured against `@iobroker/json-config` 9.0.16 — audit finding B1). A damaged list and an id
+ * that is empty or held twice are reported through `onError`, which keeps the Save button locked.
  */
 export default class CalendarsConfig extends ConfigGeneric<ConfigGenericProps, ConfigGenericState> {
   /** The error last reported, so a render does not report it again. */
@@ -51,26 +51,32 @@ export default class CalendarsConfig extends ConfigGeneric<ConfigGenericProps, C
     this.props.onChange(data);
   };
 
-  /** Report a calendar whose id cannot be saved — or clear the report once every id is fine. */
-  private reportIdProblems(): void {
-    const list = readCalendarList(this.props.data as Record<string, unknown>) ?? [];
+  /** Report a damaged list or a calendar whose id cannot be saved — or clear the report once all is fine. */
+  private reportProblems(): void {
+    const data = this.props.data as Record<string, unknown>;
+    const list = readCalendarList(data) ?? [];
     const problem = list.map((_c, i) => idProblem(list, i)).find(p => p !== null);
-    const error = problem ? I18n.t(problem === "taken" ? "ph_cal_id_taken" : "ph_cal_id_missing") : undefined;
+    let error: string | undefined;
+    if (listDamage(data).length > 0) {
+      error = I18n.t("ph_cal_damaged");
+    } else if (problem) {
+      error = I18n.t(problem === "taken" ? "ph_cal_id_taken" : "ph_cal_id_missing");
+    }
     if (error !== this.reported) {
       this.reported = error;
       this.onError(this.props.attr, error);
     }
   }
 
-  /** Mount: the generic setup, then the id check of the stored list. */
+  /** Mount: the generic setup, then the check of the stored list. */
   public async componentDidMount(): Promise<void> {
     await super.componentDidMount();
-    this.reportIdProblems();
+    this.reportProblems();
   }
 
-  /** Every change of the list: the id check again. */
+  /** Every change of the list: the check again. */
   public componentDidUpdate(): void {
-    this.reportIdProblems();
+    this.reportProblems();
   }
 
   /** @returns the calendar list, fed with the system settings the runtime uses */

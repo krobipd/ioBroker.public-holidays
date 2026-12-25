@@ -1,47 +1,96 @@
-// K17 — the areas date-holidays cannot load are warned about and marked in the card.
-// The adapter half: a state or region whose key the library cannot load is reported, with a warning text.
-import { describe, expect, it } from "vitest";
-import { detectScopeIssue } from "../lib/holiday-engine";
-import { isLoadableScopeKey } from "../lib/holiday-shared";
-import { scopeIssueText } from "../lib/run-messages";
+// K17 — A country or area date-holidays cannot compute correctly is left out: the settings card does not offer it. If a
+// calendar already has it, the adapter says so in the log and on the card.
+// (What the card offers and shows: src-admin/src/decisions/k17.test.tsx.)
+import { describe, expect, it, vi } from "vitest";
 
-/** A country with one loadable region and one whose key is written in mixed case, as in the library's data. */
-const HD = {
-  getHolidays: () => [{ date: "2026-01-01 00:00:00", name: "New Year", type: "public" }],
-  getStates: () => ({ CAN: "Canterbury" }),
-  getRegions: () => ({ CHC: "Christchurch", Timaru: "Timaru" }),
-};
+// The calendar library with one country, one state and one region whose key is written in mixed case. Like the real one
+// it upper-cases every key it is handed, finds nothing there and computes the broader area instead.
+vi.mock("date-holidays", () => {
+  const AREAS = ["DE", "NZ", "NZ/CAN", "NZ/CAN/CHC", "NZ/CAN/Timaru", "NZ/Westland", "Xy"];
+  const below = (path: string): Record<string, string> =>
+    Object.fromEntries(
+      AREAS.filter(area => area.startsWith(path) && !area.slice(path.length).includes("/"))
+        .map(area => area.slice(path.length))
+        .map(code => [code, `Area ${code}`]),
+    );
+  class Holidays {
+    private readonly known: boolean;
+    constructor(country = "") {
+      this.known = AREAS.includes(country.toUpperCase());
+    }
+    getCountries(): Record<string, string> {
+      return below("");
+    }
+    getStates(country: string): Record<string, string> {
+      return below(`${country}/`);
+    }
+    getRegions(country: string, state: string): Record<string, string> {
+      return below(`${country}/${state}/`);
+    }
+    getLanguages(): string[] {
+      return ["en"];
+    }
+    setLanguages(): void {}
+    getTimezones(): string[] {
+      return [];
+    }
+    getRules(): object[] {
+      return this.known ? [{ rule: "01-01" }] : [];
+    }
+    getHolidays(year: number): object[] {
+      const day = { date: `${year}-01-01 00:00:00`, start: new Date(year, 0, 1), end: new Date(year, 0, 2) };
+      return this.known ? [{ name: "New Year", rule: "01-01", type: "public", ...day }] : [];
+    }
+  }
+  return { default: Holidays };
+});
 
-function issueFor(region: string): ReturnType<typeof detectScopeIssue> {
-  return detectScopeIssue(
-    HD as unknown as Parameters<typeof detectScopeIssue>[0],
-    { country: "NZ", state: "CAN", region, holidayTypes: ["public"], excludeHolidays: [], includeBridgeDays: false },
-    new Date(2026, 0, 1, 12),
-  );
+vi.mock("@iobroker/adapter-core", async () => {
+  const { FakeAdapter } = await import("../lib/adapter-fake.js");
+  class StubAdapter extends FakeAdapter {}
+  return {
+    Adapter: StubAdapter,
+    I18n: { init: vi.fn(() => Promise.resolve()), getTranslatedObject: (key: string) => ({ en: key }) },
+  };
+});
+
+import type { FakeAdapter } from "../lib/adapter-fake";
+import * as mainModule from "../main";
+
+/**
+ * One run of the adapter with one calendar.
+ *
+ * @param area the calendar's country, state and region
+ * @returns the log lines a user sees
+ */
+async function logOf(area: string): Promise<string> {
+  const [country, state = "", region = ""] = area.split("/");
+  const stub = new mainModule.PublicHolidaysAdapter() as unknown as FakeAdapter;
+  const calendar = { uid: "a1", id: "cal-a", name: "cal-a", nameAuto: false, country, state, region };
+  stub.config = { calendars: [{ ...calendar, typePublic: true }] };
+  stub.objects.set("system.adapter.public-holidays.0", {
+    type: "instance",
+    common: { mode: "schedule", schedule: "0 0 * * *" },
+    native: {},
+  });
+  stub.objects.set("system.config", { type: "config", common: { language: "en" }, native: {} });
+  await stub.emit("ready");
+  return stub.lines
+    .filter(l => l.level !== "debug" && l.level !== "silly")
+    .map(l => l.message)
+    .join("\n");
 }
 
-describe("K17 areas the library cannot load", () => {
-  it("K17: a mixed-case key is not loadable, an upper-case one is", () => {
-    expect(isLoadableScopeKey("Timaru")).toBe(false);
-    expect(isLoadableScopeKey("CHC")).toBe(true);
+describe("K17 an area the library cannot compute that a calendar already has", () => {
+  it.each([
+    ["region", "NZ/CAN/Timaru", "Timaru"],
+    ["state", "NZ/Westland", "Westland"],
+    ["country", "Xy", "Xy"],
+  ])("K17: the log says so for a %s", async (_level, area, key) => {
+    expect(await logOf(area)).toContain(`date-holidays cannot load '${key}'`);
   });
 
-  it("K17: a configured area the library cannot load is reported, with a warning text", () => {
-    const issue = issueFor("timaru");
-    expect(issue).toEqual({ kind: "unloadable" });
-    expect(
-      scopeIssueText(issue!, {
-        country: "NZ",
-        state: "CAN",
-        region: "timaru",
-        holidayTypes: ["public"],
-        excludeHolidays: [],
-        includeBridgeDays: false,
-      }),
-    ).toContain("cannot load 'timaru'");
-  });
-
-  it("K17: a loadable area is no issue", () => {
-    expect(issueFor("CHC")).toBeNull();
+  it("K17: the log says nothing of the kind for an area the library computes", async () => {
+    expect(await logOf("NZ/CAN/CHC")).not.toContain("cannot load");
   });
 });

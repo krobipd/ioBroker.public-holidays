@@ -2,6 +2,7 @@ import { moveDatapoints, type DatapointMoveAdapter, type ResumedMove } from "./d
 import { errText } from "./err-text";
 import { FIRST_CALENDAR_UID, planFolders, type TreeCalendar, type TreeFolder } from "./holiday-shared";
 import type { KnownObjects } from "./known-objects";
+import { legacyStaysText, postponedMoveText } from "./run-messages";
 import {
   CALENDAR_CHANNELS,
   ensureCalendarFolder,
@@ -28,7 +29,7 @@ import {
 
 /** A move an earlier start left unfinished and this one could not complete, with ids below the instance. */
 export interface OpenPlace {
-  /** Whether the datapoints still live under `ids[0]`; otherwise nothing is written for them in this run. */
+  /** Whether the datapoints still live under `ids[0]`, else under `ids[1]` — then nothing is written for them in this run. */
   atOldId: boolean;
   /** Every id they can stand under: nothing is made, moved or deleted there. */
   ids: readonly string[];
@@ -44,8 +45,11 @@ export interface CalendarPlace {
 
 /** Why a calendar has no place to be published in this run. */
 export interface NoPlace {
-  /** `occupied`: something else lives at its id; `moving`: a move of its datapoints is still open. */
-  reason: "occupied" | "moving";
+  /**
+   * `occupied`: something the adapter does not know lives at its id; `taken`: another calendar of the list does;
+   * `moving`: a move of its datapoints is still open; `held`: it has none yet, and an open move holds its id.
+   */
+  reason: "occupied" | "taken" | "moving" | "held";
 }
 
 /** What became of a calendar's datapoints. */
@@ -89,6 +93,29 @@ export function touchesOpen(open: readonly OpenPlace[], id: string): boolean {
   return open.some(move =>
     move.ids.some(other => id === other || id.startsWith(`${other}.`) || other.startsWith(`${id}.`)),
   );
+}
+
+/**
+ * Where the datapoints of an open move live now. Its target can hold a part of them already, or still the
+ * folder of another calendar.
+ *
+ * @param move the open move
+ * @returns the id below the instance
+ */
+function liesAt(move: OpenPlace): string {
+  return move.atOldId ? move.ids[0] : move.ids[1];
+}
+
+/**
+ * Whether an open move is one of a channel of 0.20.x: it goes below a folder. A calendar can hold the id
+ * `today`, too — its folder moves to another folder.
+ *
+ * @param move the open move
+ * @returns true for a channel on its way into its calendar's folder
+ */
+function movesLegacyChannel(move: OpenPlace): boolean {
+  const [channel, ...others] = move.ids;
+  return CALENDAR_CHANNELS.includes(channel) && others.some(id => id.endsWith(`.${channel}`));
 }
 
 /**
@@ -150,7 +177,7 @@ export function legacyChannels(known: KnownObjects, namespace: string): string[]
  * @param known the own object tree
  * @param namespace the instance namespace
  * @param calendar id and uid of the calendar
- * @param others the uids of the other calendars of the list
+ * @param calendars every calendar of the list
  * @param open the open moves
  * @returns the folder id, or why there is none
  */
@@ -158,13 +185,13 @@ function folderHome(
   known: KnownObjects,
   namespace: string,
   calendar: Pick<CalendarFolder, "id" | "uid">,
-  others: ReadonlySet<string>,
+  calendars: readonly TreeCalendar[],
   open: readonly OpenPlace[],
 ): string | NoPlace {
   const { id, uid } = calendar;
   const folders = calendarFolders(known, namespace);
-  const own = folders.filter(f => uid !== "" && f.uid === uid && !others.has(uid));
-  const moving = open.find(move => own.some(f => move.ids.includes(f.id)));
+  const own = folders.filter(f => uid !== "" && f.uid === uid);
+  const moving = open.find(move => own.some(f => f.id === liesAt(move)));
   if (moving) {
     return moving.atOldId ? moving.ids[0] : { reason: "moving" };
   }
@@ -173,24 +200,28 @@ function folderHome(
     return mine.id;
   }
   if (touchesOpen(open, id)) {
-    return { reason: "moving" };
+    return { reason: "held" };
   }
   const there = folders.find(f => f.id === id);
-  const free = there ? !others.has(there.uid) : !known.get(id) && known.ids(id).length === 0;
-  return free ? id : { reason: "occupied" };
+  if (there) {
+    return there.uid !== "" && calendars.some(c => c.uid === there.uid) ? { reason: "taken" } : id;
+  }
+  return !known.get(id) && known.ids(id).length === 0 ? id : { reason: "occupied" };
 }
 
 /**
  * Bring the tree in line with the calendar list before the run publishes: the folders of deleted
  * calendars go, the folders of calendars with a new id move, and the tree of 0.20.x moves into the
  * folder of the first calendar — or goes, when that calendar was deleted; a calendar whose id cannot
- * be published leaves its folder untouched. Nothing is touched that belongs to an open move.
+ * be published leaves its folder untouched. Nothing is touched that belongs to an open move, and nothing is
+ * deleted while the list is damaged: a folder without a calendar may be the one of the damaged entry.
  *
  * @param adapter the adapter (object and state I/O, log)
  * @param known the own object tree, loaded; it follows every move
  * @param calendars every calendar of the list ({@link treeCalendars})
  * @param folders the folders of the calendars the run publishes
  * @param open the moves that are still open ({@link openMoves})
+ * @param damaged whether the list is damaged (`listDamage`)
  * @returns where each of these calendars lives and what was removed
  */
 export async function reconcileCalendarTree(
@@ -199,12 +230,13 @@ export async function reconcileCalendarTree(
   calendars: readonly TreeCalendar[],
   folders: readonly CalendarFolder[],
   open: readonly OpenPlace[],
+  damaged = false,
 ): Promise<TreeChanges> {
   const ns = adapter.namespace;
   const removed: string[] = [];
   const settled = calendarFolders(known, ns).filter(f => !touchesOpen(open, f.id));
   const plan = planFolders(settled, calendars);
-  for (const id of plan.removals) {
+  for (const id of damaged ? [] : plan.removals) {
     await known.remove(id, { recursive: true });
     removed.push(id);
   }
@@ -219,23 +251,22 @@ export async function reconcileCalendarTree(
 
   const homes: CalendarHome[] = [];
   for (const folder of folders) {
-    // of two calendars with one uid (a hand-edited list) the first one owns the folder
-    const self = calendars.findIndex(c => c.usable && c.id === folder.id);
-    const owner = calendars.findIndex(c => c.uid === folder.uid);
-    const others = new Set(
-      calendars
-        .filter((c, i) => c.uid !== "" && (c.uid !== folder.uid || owner !== self) && i !== self)
-        .map(c => c.uid),
-    );
-    const home = folderHome(known, ns, folder, others, open);
-    if (folder.uid === FIRST_CALENDAR_UID && owner === self) {
+    const home = folderHome(known, ns, folder, calendars, open);
+    if (typeof home === "string" && home !== folder.id) {
+      // the move master names a move it refused, `resumeMoves` one that is open
+      const from = `${ns}.${home}`;
+      if (!moves.some(m => m.from === from) && !open.some(m => liesAt(m) === home)) {
+        adapter.log.warn(postponedMoveText(from, `${ns}.${folder.id}`));
+      }
+    }
+    if (folder.uid === FIRST_CALENDAR_UID) {
       homes.push(await legacyHome(adapter, known, folder, home, open));
     } else {
       homes.push(typeof home === "string" ? { id: home, elsewhere: new Map() } : home);
     }
   }
 
-  if (!calendars.some(c => c.uid === FIRST_CALENDAR_UID)) {
+  if (!damaged && !calendars.some(c => c.uid === FIRST_CALENDAR_UID)) {
     for (const ch of legacyChannels(known, ns).filter(id => !touchesOpen(open, id))) {
       await known.remove(ch, { recursive: true });
       removed.push(ch);
@@ -245,8 +276,10 @@ export async function reconcileCalendarTree(
 }
 
 /**
- * Where the first calendar lives: the tree of 0.20.x moves into its folder. A channel that cannot move
- * stays where it is and is published there, all five when something else lives at the calendar's id.
+ * Where the first calendar lives: the tree of 0.20.x moves into its folder. A channel that stands there
+ * already — 0.20.x ran once more after the update — keeps what it has and only gets what it lacks. A channel
+ * that cannot move stays where it is and is published there, all five when something else lives at the
+ * calendar's id — also the datapoints of a deleted calendar.
  *
  * @param adapter the adapter (object and state I/O, log)
  * @param known the own object tree; it follows every move
@@ -266,28 +299,40 @@ async function legacyHome(
   const legacy = legacyChannels(known, ns);
   const elsewhere = new Map<string, string | undefined>();
   let id = folder.id;
-  if (typeof home === "string") {
+  // the folder a deleted calendar left at the id: a channel that stands there is not this calendar's to fill
+  const left =
+    typeof home === "string" &&
+    !calendarFolders(known, ns).some(f => f.id === home && f.uid === folder.uid) &&
+    CALENDAR_CHANNELS.some(ch => known.get(`${ns}.${home}.${ch}`));
+  if (typeof home === "string" && !(left && legacy.length > 0)) {
     id = home;
     const free = legacy.filter(ch => !touchesOpen(open, ch));
     if (free.length > 0) {
       await ensureCalendarFolder(known, { ...folder, id });
-      const moves = free.map(ch => ({ from: `${ns}.${ch}`, to: `${ns}.${id}.${ch}` }));
-      const results = await moveDatapoints(adapter, moves, errText, {
-        remove: movedAway(known),
-        write: (to, obj) => known.replace(to, obj),
-      });
-      for (const ch of free.filter(c => results.get(`${ns}.${c}`)?.blocked)) {
-        elsewhere.set(ch, ch);
+      const stands = (ch: string): boolean =>
+        (known.get(`${ns}.${id}.${ch}`) as StoredObject | undefined)?.type === "channel";
+      for (const fill of [false, true]) {
+        const channels = free.filter(ch => stands(ch) === fill);
+        const moves = channels.map(ch => ({ from: `${ns}.${ch}`, to: `${ns}.${id}.${ch}` }));
+        const results = await moveDatapoints(adapter, moves, errText, {
+          fill,
+          remove: movedAway(known),
+          write: (to, obj) => known.replace(to, obj),
+        });
+        for (const ch of channels.filter(c => results.get(`${ns}.${c}`)?.blocked)) {
+          elsewhere.set(ch, ch);
+        }
       }
     }
-  } else if (home.reason === "moving" || legacy.length === 0) {
+  } else if (typeof home !== "string" && (home.reason === "moving" || home.reason === "held" || legacy.length === 0)) {
     return home;
   } else {
+    adapter.log.warn(legacyStaysText(ns, id, typeof home !== "string" && home.reason === "taken"));
     for (const ch of CALENDAR_CHANNELS) {
       elsewhere.set(ch, legacy.includes(ch) ? ch : undefined);
     }
   }
-  for (const { atOldId, ids } of open.filter(m => CALENDAR_CHANNELS.includes(m.ids[0]))) {
+  for (const { atOldId, ids } of open.filter(movesLegacyChannel)) {
     elsewhere.set(ids[0], atOldId ? ids[0] : undefined);
   }
   return { id, elsewhere };

@@ -1,14 +1,19 @@
 import {
   type AreaNameSource,
+  CALENDAR_LIST_KEY,
   type CalendarScope,
   enabledTypeKeys,
   type FolderMove,
+  FORMER_IDS_KEY,
+  formerIds,
   freshCalendarFields,
   isCalendarId,
+  listDamage,
   planFolders,
   readTrimmed,
   standardIdOf,
   standardNameOf,
+  takenIds,
   treeCalendars,
   uniqueCalendarId,
 } from "../../src/lib/holiday-shared.js";
@@ -76,20 +81,49 @@ export function displayName(cal: CalendarRecord, ctx: NamingContext): string {
 }
 
 /**
- * The ids of every calendar but one.
+ * Whether another calendar holds an id right now — what the list cannot be saved with.
  *
  * @param list the calendars
- * @param index the one left out, -1 for none
- * @returns the ids
+ * @param index the calendar that is not asked
+ * @param id the id
+ * @returns true when a second calendar holds it
  */
-function idsOfOthers(list: readonly CalendarRecord[], index: number): Set<string> {
-  const ids = new Set<string>();
-  list.forEach((c, i) => {
-    if (i !== index && typeof c.id === "string") {
-      ids.add(c.id);
-    }
-  });
-  return ids;
+function heldByAnother(list: readonly CalendarRecord[], index: number, id: string): boolean {
+  return list.some((c, i) => i !== index && c.id === id);
+}
+
+/**
+ * The calendar as saved.
+ *
+ * @param cal the calendar
+ * @param original the calendars as saved
+ * @returns its saved record, undefined for a new one
+ */
+function savedOf(cal: CalendarRecord, original: readonly CalendarRecord[]): CalendarRecord | undefined {
+  return typeof cal.uid === "string" ? original.find(c => c.uid === cal.uid) : undefined;
+}
+
+/**
+ * The calendar with the note of the ids it had before: what was saved, never what the edit passed through on
+ * the way. Back at its saved id the note is the saved one again, whatever it holds — an edit undone changes
+ * nothing. The saved id of a calendar that never got a folder there (another one holds it) is not noted.
+ *
+ * @param cal the calendar with its new id
+ * @param original the calendars as saved
+ * @returns the calendar with its note
+ */
+function withFormerIds(cal: CalendarRecord, original: readonly CalendarRecord[]): CalendarRecord {
+  const saved = savedOf(cal, original);
+  if (!saved) {
+    return cal;
+  }
+  const had = treeCalendars(original)[original.indexOf(saved)].usable;
+  if (cal.id !== saved.id && had) {
+    const former = [...formerIds(saved), saved.id as string].filter(id => id !== cal.id);
+    return { ...cal, [FORMER_IDS_KEY]: Array.from(new Set(former)) };
+  }
+  const { [FORMER_IDS_KEY]: _dropped, ...rest } = cal;
+  return FORMER_IDS_KEY in saved ? { ...cal, [FORMER_IDS_KEY]: saved[FORMER_IDS_KEY] } : rest;
 }
 
 /**
@@ -129,12 +163,11 @@ function followingId(
   if (base === standardId(before, ctx)) {
     return cal.id;
   }
-  const others = idsOfOthers(list, index);
-  const saved = typeof cal.uid === "string" ? original.find(c => c.uid === cal.uid) : undefined;
-  if (saved && isCalendarId(saved.id) && !others.has(saved.id) && standardId(saved, ctx) === base) {
+  const saved = savedOf(cal, original);
+  if (saved && isCalendarId(saved.id) && !heldByAnother(list, index, saved.id) && standardId(saved, ctx) === base) {
     return saved.id;
   }
-  return uniqueCalendarId(base, others);
+  return uniqueCalendarId(base, takenIds(list, index, original));
 }
 
 /**
@@ -158,8 +191,12 @@ export function patchCalendar(
   const next = list.map(c => ({ ...c }));
   next[index] = { ...next[index], ...patch };
   next[index].id = followingId(next, index, list[index], original, ctx);
+  next[index] = withFormerIds(next[index], original);
   if (next[index].nameAuto === true) {
-    next[index].name = standardName(next[index], ctx);
+    const name = standardName(next[index], ctx);
+    const saved = savedOf(next[index], original);
+    // the saved name while it still says the same: an update leaves an automatic name empty, and filling it in is no edit
+    next[index].name = saved?.nameAuto === true && standardName(saved, ctx) === name ? saved.name : name;
   }
   return next;
 }
@@ -171,16 +208,19 @@ export function patchCalendar(
  *
  * @param list the calendars
  * @param index the calendar
+ * @param original the calendars as saved
  * @param ctx system country and date-holidays
  * @returns the new list
  */
 export function rebuildCalendarId(
   list: readonly CalendarRecord[],
   index: number,
+  original: readonly CalendarRecord[],
   ctx: NamingContext,
 ): CalendarRecord[] {
   const next = list.map(c => ({ ...c }));
-  next[index].id = uniqueCalendarId(standardId(next[index], ctx), idsOfOthers(next, index));
+  next[index].id = uniqueCalendarId(standardId(next[index], ctx), takenIds(next, index, original));
+  next[index] = withFormerIds(next[index], original);
   return next;
 }
 
@@ -197,22 +237,41 @@ export function setCalendarName(list: readonly CalendarRecord[], index: number, 
 }
 
 /**
- * A uid no calendar holds or held when the page opened — a new calendar never takes over the folder
- * of one deleted in the same edit.
+ * A uid that was never given before: the time plus a random part. The folder of a deleted calendar can stand
+ * in the tree long after the list forgot its uid (the deletion options keep what is recorded), and a new
+ * calendar with that uid would take it over with its recording — so no uid is counted up from the list.
+ * `c1` is given only by the manifest default and the takeover of 0.20.x. (`crypto.randomUUID` does not exist
+ * on an admin page opened over http.)
  *
  * @param list the calendars
  * @param original the calendars as saved
  * @returns the uid
  */
 export function nextUid(list: readonly CalendarRecord[], original: readonly CalendarRecord[]): string {
-  let max = 0;
-  for (const c of [...list, ...original]) {
-    const m = typeof c.uid === "string" ? /^c(\d+)$/.exec(c.uid) : null;
-    if (m) {
-      max = Math.max(max, Number(m[1]));
+  const taken = new Set([...list, ...original].map(c => c.uid));
+  for (;;) {
+    const random = Math.floor(Math.random() * 36 ** 6);
+    const uid = `c${Date.now().toString(36)}${random.toString(36).padStart(6, "0")}`;
+    if (!taken.has(uid)) {
+      return uid;
     }
   }
-  return `c${max + 1}`;
+}
+
+/**
+ * The list with a new uid for every calendar that has none or shares it with another one — only a list
+ * edited by hand holds such a calendar. Of two with one uid both get a new one: nobody can tell which of
+ * them the folder belongs to, and a calendar without a folder of its own takes the one at its id.
+ *
+ * @param list the calendars
+ * @returns the new list
+ */
+export function repairUids(list: readonly CalendarRecord[]): CalendarRecord[] {
+  const next = list.map(c => ({ ...c }));
+  for (const { position } of listDamage({ [CALENDAR_LIST_KEY]: list })) {
+    next[position - 1].uid = nextUid(next, list);
+  }
+  return next;
 }
 
 /**
@@ -231,7 +290,7 @@ export function addCalendar(
 ): CalendarRecord[] {
   const fresh: CalendarRecord = { uid: nextUid(list, original), name: "", nameAuto: true, ...freshCalendarFields() };
   fresh.name = standardName(fresh, ctx);
-  fresh.id = uniqueCalendarId(standardId(fresh, ctx), idsOfOthers(list, -1));
+  fresh.id = uniqueCalendarId(standardId(fresh, ctx), takenIds(list, -1, original));
   return [...list.map(c => ({ ...c })), fresh];
 }
 
@@ -255,13 +314,13 @@ export function copyCalendar(
   name: string,
   ctx: NamingContext,
 ): CalendarRecord[] {
-  const source = JSON.parse(JSON.stringify(list[index])) as CalendarRecord;
+  const { [FORMER_IDS_KEY]: _notCopied, ...source } = JSON.parse(JSON.stringify(list[index])) as CalendarRecord;
   const copy = {
     ...source,
     uid: nextUid(list, original),
     name,
     nameAuto: false,
-    id: uniqueCalendarId(standardId(source, ctx), idsOfOthers(list, -1)),
+    id: uniqueCalendarId(standardId(source, ctx), takenIds(list, -1, original)),
   };
   const next = list.map(c => ({ ...c }));
   next.splice(index + 1, 0, copy);
@@ -312,7 +371,7 @@ export function idProblem(list: readonly CalendarRecord[], index: number): IdPro
   if (!isCalendarId(id)) {
     return "missing";
   }
-  return idsOfOthers(list, index).has(id) ? "taken" : null;
+  return heldByAnother(list, index, id) ? "taken" : null;
 }
 
 /** A folder that moves on saving — the run's move (holiday-shared.ts). */

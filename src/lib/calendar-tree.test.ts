@@ -13,7 +13,7 @@ import {
 } from "./calendar-tree";
 import { treeCalendars } from "./holiday-shared";
 import { KnownObjects } from "./known-objects";
-import type { CalendarFolder } from "./state-publisher";
+import { CALENDAR_CHANNELS, type CalendarFolder } from "./state-publisher";
 
 const NS = "public-holidays.0";
 /** A write and a change of value in the past, in milliseconds as the states database keeps them. */
@@ -87,7 +87,8 @@ function run(list: Array<{ uid: string; id: string }>): {
   calendars: ReturnType<typeof treeCalendars>;
   folders: CalendarFolder[];
 } {
-  return { calendars: treeCalendars(list), folders: list.map(c => ({ ...c, name: c.id })) };
+  const calendars = treeCalendars(list);
+  return { calendars, folders: calendars.map(c => ({ id: c.id, uid: c.uid, name: c.id })) };
 }
 
 describe("calendarFolders", () => {
@@ -331,7 +332,7 @@ describe("reconcileCalendarTree", () => {
     ];
     const { folders } = run(list.slice(1));
     const changes = await reconcileCalendarTree(adapter, known, treeCalendars(list), folders, []);
-    expect(changes).toEqual({ homes: [at("b"), at("c"), { reason: "occupied" }], removed: [] });
+    expect(changes).toEqual({ homes: [at("b"), at("c"), { reason: "taken" }], removed: [] });
     expect(calendarFolders(known, NS)).toEqual([
       { id: "a", uid: "c1" },
       { id: "b", uid: "c2" },
@@ -339,7 +340,120 @@ describe("reconcileCalendarTree", () => {
     ]);
   });
 
-  it("of two calendars with one uid only the first owns the folder", async () => {
+  it("a new calendar at the folder of another calendar of the list waits for it", async () => {
+    const { adapter, known } = await tree({ a: folder("c1") });
+    const { calendars, folders } = run([
+      { uid: "c1", id: "BAD ID!" },
+      { uid: "k2", id: "a" },
+    ]);
+    const changes = await reconcileCalendarTree(adapter, known, calendars, folders.slice(1), []);
+    expect(changes.homes).toEqual([{ reason: "taken" }]);
+  });
+
+  it("the target of an open move is not the folder of its calendar, the one that lives there is", async () => {
+    // c1 moves a → b and still lies at a, c2 has not left b; the next time c1 stands aside
+    for (const [open, first] of [
+      [{ atOldId: true, ids: ["a", "a_moving", "b"] }, at("a")],
+      [{ atOldId: false, ids: ["a", "a_moving", "b"] }, { reason: "moving" }],
+    ] as const) {
+      const { adapter, known } = await tree({ a: folder("c1"), a_moving: folder("c1"), b: folder("c2") });
+      const { calendars, folders } = run([
+        { uid: "c1", id: "b" },
+        { uid: "c2", id: "a" },
+      ]);
+      const changes = await reconcileCalendarTree(adapter, known, calendars, folders, [open]);
+      expect(changes).toEqual({ homes: [first, at("b")], removed: [] });
+    }
+  });
+
+  it("a move that waits for an open one is named, one that ran or was refused is not named again", async () => {
+    const { adapter, known } = await tree({ a: folder("c1"), b: folder("c2") });
+    const { calendars, folders } = run([
+      { uid: "c1", id: "z" },
+      { uid: "c2", id: "a" },
+    ]);
+    await reconcileCalendarTree(adapter, known, calendars, folders, [{ atOldId: true, ids: ["a", "z"] }]);
+    expect(adapter.lines).toEqual([
+      {
+        level: "warn",
+        message: `${NS}.b is not moved to ${NS}.a yet, an unfinished move still holds one of these ids — the next start tries again`,
+      },
+    ]);
+  });
+
+  it("0.20.x ran once more after the update: its channels go into the folder, what stands there stays", async () => {
+    const value = (val: string): { val: string; ack: boolean; ts: number; lc: number; q: number } => ({
+      val,
+      ack: true,
+      ts: TS,
+      lc: LC,
+      q: 0,
+    });
+    const { adapter, known } = await tree(
+      {
+        cal: folder("c1"),
+        "cal.next": channel,
+        "cal.next.date": state,
+        next: channel,
+        "next.date": state,
+        "next.name": state,
+      },
+      { "cal.next.date": value("kept"), "next.date": value("again"), "next.name": value("added") },
+    );
+    const { calendars, folders } = run([{ uid: "c1", id: "cal" }]);
+    const changes = await reconcileCalendarTree(adapter, known, calendars, folders, []);
+    expect(changes).toEqual({ homes: [at("cal")], removed: [] });
+    expect(ids(adapter)).toEqual(["cal", "cal.next", "cal.next.date", "cal.next.name"]);
+    expect(adapter.states.get(`${NS}.cal.next.date`)?.val).toBe("kept");
+    expect(adapter.states.get(`${NS}.cal.next.name`)?.val).toBe("added");
+  });
+
+  it("the tree of 0.20.x never goes into what a deleted calendar left at the id, over two starts", async () => {
+    const { adapter, known } = await tree({
+      bb: folder("c2"),
+      "bb.next": channel,
+      "bb.next.date": state,
+      next: channel,
+      "next.date": state,
+    });
+    const before = structuredClone([...adapter.objects]);
+    const { calendars, folders } = run([{ uid: "c1", id: "bb" }]);
+    for (let n = 0; n < 2; n++) {
+      const { homes } = await reconcileCalendarTree(adapter, known, calendars, folders, []);
+      expect(homes).toMatchObject([
+        {
+          id: "bb",
+          elsewhere: new Map(CALENDAR_CHANNELS.map(ch => [ch, undefined as string | undefined])).set("next", "next"),
+        },
+      ]);
+    }
+    expect([...adapter.objects]).toEqual(before);
+    expect(adapter.lines.map(l => l.message)).toEqual([
+      `The datapoints of version 0.20 stay directly below ${NS}, other datapoints already live at ${NS}.bb — remove them there or change the calendar in the adapter settings`,
+      `The datapoints of version 0.20 stay directly below ${NS}, other datapoints already live at ${NS}.bb — remove them there or change the calendar in the adapter settings`,
+    ]);
+  });
+
+  it("an open move of a calendar whose id is the name of a channel is no channel of 0.20.x", async () => {
+    const { adapter, known } = await tree({ today: folder("k2"), cal: folder("c1") });
+    const { calendars, folders } = run([
+      { uid: "c1", id: "cal" },
+      { uid: "k2", id: "other" },
+    ]);
+    const open = [{ atOldId: true, ids: ["today", "other"] }];
+    const changes = await reconcileCalendarTree(adapter, known, calendars, folders, open);
+    expect(changes.homes).toEqual([at("cal"), at("today")]);
+  });
+
+  it("while the list is damaged no folder and no channel of 0.20.x goes", async () => {
+    const { adapter, known } = await tree({ gone: folder("c9"), today: channel, "de-public": folder("k2") });
+    const { calendars, folders } = run([{ uid: "k2", id: "de-public" }]);
+    const changes = await reconcileCalendarTree(adapter, known, calendars, folders, [], true);
+    expect(changes).toEqual({ homes: [at("de-public")], removed: [] });
+    expect(ids(adapter)).toEqual(["de-public", "gone", "today"]);
+  });
+
+  it("two calendars with one uid own no folder, each stays at its id", async () => {
     const { adapter, known } = await tree({ a: folder("c1") });
     const { calendars, folders } = run([
       { uid: "c1", id: "a" },
@@ -394,7 +508,7 @@ describe("reconcileCalendarTree", () => {
       ]);
       const changes = await reconcileCalendarTree(adapter, known, calendars, folders, open);
       expect(changes).toEqual({
-        homes: [atOldId ? at("old") : { reason: "moving" }, { reason: "moving" }],
+        homes: [atOldId ? at("old") : { reason: "moving" }, { reason: "held" }],
         removed: [],
       });
       expect(ids(adapter)).toEqual(["cal", "cal.next", "old"]);

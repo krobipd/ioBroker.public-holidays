@@ -37,6 +37,8 @@
   "ph_cal_id_missing": "Falta el ID",
   "ph_cal_id_taken": "El ID ya está en uso",
   "ph_cal_id_rebuild": "Crear un nuevo ID",
+  "ph_cal_damaged": "La lista de calendarios guardada está dañada. Repárela antes de guardar.",
+  "ph_cal_repair": "Reparar la lista",
   "ph_cal_id_moves": "Se mueve al guardar, hasta ahora: %s",
   "ph_cal_no_name": "(sin nombre)",
   "ph_cal_copy_suffix": " (copia)",
@@ -50,5 +52,6 @@
   "ph_tree_title": "Atención: al guardar cambia el árbol de objetos",
   "ph_tree_moves": "%s pasa a ser %s",
   "ph_tree_deleted": "%s se elimina (calendario “%s”); para los puntos de datos registrados o utilizados por otro adaptador se aplican los ajustes de “Eliminar puntos de datos”",
+  "ph_tree_damaged": "La lista de calendarios guardada está dañada. Al guardar se elimina la carpeta de cada calendario que no esté en la lista de arriba; para los puntos de datos registrados o utilizados por otro adaptador se aplican los ajustes de “Eliminar puntos de datos”",
   "ph_tree_note": "Las rutas fijas en scripts debe ajustarlas usted."
 }

@@ -45,9 +45,12 @@ für sich und schreibt seine Datenpunkte in einen eigenen Ordner — zum Beispie
   Bank, Schule, optional, Gedenktag — `de-by-school`, `at-bank`, `de-nw-public`. Ein Kalender, der dem
   Systemland folgt, beginnt mit `system`. Ist der Code eines Bundeslands oder einer Region nur eine Zahl,
   steht dort sein Name: die Steiermark (Code 6) ergibt `at-steiermark-public`. Zwei Kalender mit
-  derselben Standard-Kennung bekommen `-2`, `-3` …. Nur eine von Hand im Instanzobjekt bearbeitete Liste
-  kann eine leere oder doppelte Kennung tragen: Der Kalender wird rot, Speichern bleibt gesperrt, und
-  **Kennung neu bilden** behebt es.
+  derselben Standard-Kennung bekommen `-2`, `-3` …. Auch eine Kennung, die ein anderer Kalender der Liste
+  früher trug, gilt als belegt, denn seine Aufzeichnung läuft unter ihr weiter; auf seine eigene frühere
+  Kennung darf ein Kalender immer zurück, und mit dem Löschen werden seine Kennungen frei. Nur eine von
+  Hand im Instanzobjekt bearbeitete Liste kann eine leere oder doppelte Kennung tragen: Der Kalender wird
+  rot, Speichern bleibt gesperrt, und **Kennung neu bilden** behebt es. Solange in einer solchen Liste ein
+  Eintrag beschädigt ist, löscht der Adapter keinen Ordner und nennt den Schaden im Log.
 - **Ändern sich Land, Bundesland, Region oder Feiertagstypen**, zieht der Ordner beim Speichern um, mit
   Werten, Räumen, Funktionen, Aliasen und Aufzeichnung. Brückentage, Ausschlüsse und der Name ziehen nie
   um, und ein „-2“ bleibt, auch wenn sein Zwilling gelöscht wird; wer eine Einstellung zurückdreht,
@@ -213,10 +216,10 @@ Ein unbekanntes Bundesland oder eine unbekannte Region fällt still auf die grö
 Adapter erkennt das und warnt: „State 'XX' is unknown for YY — using country-level holidays". Den
 Eintrag aus der Auswahlliste wählen, statt ihn einzutippen. Ist der gespeicherte Eintrag durch eine
 Datenaktualisierung weggefallen, weist die Karte oberhalb der Auswahlliste darauf hin und lässt die
-Konfiguration unangetastet, bis ein neuer Eintrag gewählt wird. Zwölf Gebiete kann die
-Feiertagsbibliothek gar nicht laden (bekannter Fehler — zehn Inseln der Cookinseln, Timaru und
-Buller in Neuseeland): Der Adapter verwendet die Feiertage des übergeordneten Gebiets und sagt das
-im Log und auf der Karte.
+Konfiguration unangetastet, bis ein neuer Eintrag gewählt wird. Ein Gebiet, das die
+Feiertagsbibliothek nicht richtig berechnen kann, bietet die Karte nicht an. Ist es in einem Kalender
+schon eingestellt, verwendet der Adapter die Feiertage des übergeordneten Gebiets und sagt das im Log
+und auf der Karte.
 
 **Der Tag wechselt einige Stunden zu früh oder zu spät.**
 Die Tage folgen der Uhr des ioBroker-Hosts. Ein Docker-Container ohne Zeitzone läuft auf UTC — für

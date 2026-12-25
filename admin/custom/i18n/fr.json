@@ -37,6 +37,8 @@
   "ph_cal_id_missing": "Identifiant manquant",
   "ph_cal_id_taken": "Identifiant déjà utilisé",
   "ph_cal_id_rebuild": "Créer un nouvel identifiant",
+  "ph_cal_damaged": "La liste des calendriers enregistrée est endommagée. Réparez-la avant d'enregistrer.",
+  "ph_cal_repair": "Réparer la liste",
   "ph_cal_id_moves": "Déplacé à l'enregistrement, jusqu'ici : %s",
   "ph_cal_no_name": "(sans nom)",
   "ph_cal_copy_suffix": " (copie)",
@@ -50,5 +52,6 @@
   "ph_tree_title": "Attention : l'enregistrement modifie l'arborescence des objets",
   "ph_tree_moves": "%s devient %s",
   "ph_tree_deleted": "%s est supprimé (calendrier « %s ») ; pour les points de données enregistrés ou utilisés par un autre adaptateur, les réglages sous « Suppression des points de données » s'appliquent",
+  "ph_tree_damaged": "La liste des calendriers enregistrée est endommagée. À l'enregistrement, le dossier de chaque calendrier absent de la liste ci-dessus est supprimé ; pour les points de données enregistrés ou utilisés par un autre adaptateur, les réglages sous « Suppression des points de données » s'appliquent",
   "ph_tree_note": "Les chemins fixes dans les scripts sont à adapter vous-même."
 }

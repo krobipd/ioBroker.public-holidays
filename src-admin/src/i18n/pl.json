@@ -37,6 +37,8 @@
   "ph_cal_id_missing": "Brak identyfikatora",
   "ph_cal_id_taken": "Identyfikator jest już zajęty",
   "ph_cal_id_rebuild": "Utwórz nowy identyfikator",
+  "ph_cal_damaged": "Zapisana lista kalendarzy jest uszkodzona. Napraw ją przed zapisaniem.",
+  "ph_cal_repair": "Napraw listę",
   "ph_cal_id_moves": "Zostanie przeniesiony przy zapisie, dotąd: %s",
   "ph_cal_no_name": "(bez nazwy)",
   "ph_cal_copy_suffix": " (kopia)",
@@ -50,5 +52,6 @@
   "ph_tree_title": "Uwaga: zapis zmienia drzewo obiektów",
   "ph_tree_moves": "%s staje się %s",
   "ph_tree_deleted": "%s zostanie usunięty (kalendarz „%s”); dla punktów danych rejestrowanych lub używanych przez inny adapter obowiązują ustawienia w sekcji „Usuwanie punktów danych”",
+  "ph_tree_damaged": "Zapisana lista kalendarzy jest uszkodzona. Podczas zapisywania zostanie usunięty folder każdego kalendarza, którego nie ma na powyższej liście; dla punktów danych rejestrowanych lub używanych przez inny adapter obowiązują ustawienia w sekcji „Usuwanie punktów danych”",
   "ph_tree_note": "Stałe ścieżki w skryptach trzeba poprawić samodzielnie."
 }

@@ -92,6 +92,7 @@ export function HolidayPanel(props: HolidayPanelProps): React.JSX.Element {
   // never written on its own. Writing it would arm the Save button without anybody touching anything
   // (audit finding F13); instead it is surfaced — visibly, for the user to resolve. No
   // `…Options.length` guard: a stale state must stay visible even when the new country has no states.
+  const countryOption = countryOptions.find(o => o.value === country) ?? null;
   const staleState = storedState && !stateOption ? storedState : "";
   const staleRegion = region && !regionOption ? region : "";
 
@@ -132,12 +133,12 @@ export function HolidayPanel(props: HolidayPanelProps): React.JSX.Element {
         countryOptions={countryOptions}
         stateOptions={stateOptions}
         regionOptions={regionOptions}
-        countryOption={countryOptions.find(o => o.value === country) ?? null}
+        countryOption={countryOption}
         stateOption={stateOption ?? null}
         regionOption={regionOption ?? null}
         staleState={staleState}
         staleRegion={staleRegion}
-        unloadable={!!(stateOption?.unloadable || regionOption?.unloadable)}
+        unloadable={!!(countryOption?.unloadable || stateOption?.unloadable || regionOption?.unloadable)}
         detected={detected}
         systemCountry={systemCountry}
         onChangeMany={onChangeMany}
