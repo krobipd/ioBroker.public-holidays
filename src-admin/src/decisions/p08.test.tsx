@@ -1,5 +1,8 @@
-// P-08 — the adapter always builds a calendar's folder name from location and holiday types. When the user changes one of
-// them on the card, the folder name changes too; only the calendar's name is the user's to choose.
+// P-08 — The adapter builds a calendar's folder name from its location and holiday types, for example 'de-by-public'. When
+// the user changes the location or the holiday types, this automatic folder name changes too. Once the user has changed
+// the folder name in the adapter's settings, it always stays that way until the user changes or clears it; after clearing,
+// the adapter builds it again. The datapoints move along with every change of the folder name. The calendar's name is free
+// to choose as well. Left empty, it consists of country, state and region, nothing else.
 // (How the name is built and that the datapoints move along: src/decisions/p08.test.ts.)
 import { afterEach, describe, expect, it } from "vitest";
 import React, { act } from "react";
@@ -100,7 +103,8 @@ async function mount(initial: Data): Promise<{ el: HTMLElement; writes: Data[] }
   return { el: container, writes };
 }
 
-afterEach(() => {
+/** Closes the card, like leaving the settings page. */
+function unmount(): void {
   if (root) {
     const r = root;
     act(() => r.unmount());
@@ -108,7 +112,9 @@ afterEach(() => {
   }
   container?.remove();
   container = null;
-});
+}
+
+afterEach(unmount);
 
 /**
  * The guard's precondition: what only shows that it can run, never what the rule says.
@@ -302,11 +308,97 @@ describe("P-08 nothing else changes the folder name", () => {
     need((cal.excludeHolidays as string[]).length === 1, "a holiday is excluded");
     expect(cal.id).toBe(FOLDER);
   });
+});
 
-  it("P-08: the card has no field for it — the name is the only text to type", async () => {
-    const { el } = await mount(oneCalendar(BAVARIA));
-    const typed = Array.from(el.querySelectorAll<HTMLInputElement>("input:not([type=checkbox]), textarea"));
-    const free = typed.filter(input => input.getAttribute("role") !== "combobox");
-    expect(free.map(input => input.value)).toEqual(["Mine"]);
+describe("P-08 a folder name the user typed", () => {
+  /**
+   * The settings after the user typed a folder name and saved: the card opened again on what it wrote.
+   *
+   * @param name the typed folder name
+   * @returns the card on the saved settings
+   */
+  async function saved(name: string): Promise<{ el: HTMLElement; writes: Data[] }> {
+    const first = await mount(oneCalendar(BAVARIA));
+    type(field(first.el, en.ph_cal_folder), name);
+    await settle(100);
+    need(first.writes.length > 0, "the typed name wrote the settings");
+    const written = first.writes[first.writes.length - 1];
+    unmount();
+    return mount(written);
+  }
+
+  /**
+   * The calendars after one more action on the saved settings.
+   *
+   * @param change the action
+   * @returns the calendars as written
+   */
+  async function then(change: (el: HTMLElement) => void): Promise<Data[]> {
+    const { el, writes } = await saved("oma");
+    change(el);
+    await settle(100);
+    need(writes.length > 0, "the action wrote the settings");
+    return writes[writes.length - 1].calendars as Data[];
+  }
+
+  it("P-08: is the folder name", async () => {
+    const cal = await after(BAVARIA, el => type(field(el, en.ph_cal_folder), "oma"));
+    expect(cal.id).toBe("oma");
+  });
+
+  it("P-08: stays when the country changes", async () => {
+    const [cal] = await then(el => pickNext(field(el, en.ph_hc_country_label)));
+    need(cal.country !== "DE", "another country is picked");
+    expect(cal.id).toBe("oma");
+  });
+
+  it("P-08: stays when the state changes", async () => {
+    const [cal] = await then(el => pickNext(field(el, en.ph_hc_state_label)));
+    need(cal.state !== "BY", "another state is picked");
+    expect(cal.id).toBe("oma");
+  });
+
+  it("P-08: stays when the region changes", async () => {
+    const [cal] = await then(el => pickNext(field(el, en.ph_hc_region_label)));
+    need(cal.region !== "", "a region is picked");
+    expect(cal.id).toBe("oma");
+  });
+
+  it("P-08: stays when the holiday types change", async () => {
+    const [cal] = await then(el => toggle(field(el, en.ph_hc_type_bank)));
+    need(cal.typeBank === true, "the type is switched on");
+    expect(cal.id).toBe("oma");
+  });
+
+  it("P-08: the user can change it again", async () => {
+    const [cal] = await then(el => type(field(el, en.ph_cal_folder), "opa"));
+    expect(cal.id).toBe("opa");
+  });
+
+  it("P-08: cleared, the adapter builds it again and it follows from then on", async () => {
+    const { el, writes } = await saved("oma");
+    const last = (): Data => (writes[writes.length - 1].calendars as Data[])[0];
+    type(field(el, en.ph_cal_folder), "");
+    await settle(100);
+    need(writes.length > 0, "clearing wrote the settings");
+    expect(last().id).toBe("de-by-public");
+    toggle(field(el, en.ph_hc_type_bank));
+    await settle(100);
+    need(last().typeBank === true, "the type is switched on");
+    expect(last().id).toBe("de-by-public-bank");
+  });
+
+  it("P-08: changing it announces that the datapoints move along", async () => {
+    const { el } = await saved("oma");
+    type(field(el, en.ph_cal_folder), "opa");
+    await settle(100);
+    const text = el.textContent ?? "";
+    expect([text.includes("public-holidays.0.oma"), text.includes("public-holidays.0.opa")]).toEqual([true, true]);
+  });
+
+  it("P-08: a copy starts with the name the adapter builds", async () => {
+    const list = await then(el => press(el, "cal-0-copy"));
+    need(list.length === 2 && list[1].state === "BY", "the calendar is copied");
+    expect(list.map(c => c.id)).toEqual(["oma", "de-by-public"]);
   });
 });

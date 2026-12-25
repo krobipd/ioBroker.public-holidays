@@ -1063,8 +1063,29 @@ export function formerIds(calendar: Record<string, unknown>): string[] {
   return readStringArray(calendar, FORMER_IDS_KEY).filter(isCalendarId);
 }
 
+/** The key of a calendar record that says whose its id is: `false` once the user typed it, else the adapter builds it. */
+export const ID_AUTO_KEY = "idAuto";
+
 /**
- * The ids that are taken for a calendar: what every other calendar of the list holds or held before — the card
+ * Whether the folder name of a calendar is the user's own — then it stays whatever else changes. A record
+ * without the mark has an automatic one, so has the calendar an update takes over from 0.20.x.
+ *
+ * @param calendar the calendar record
+ * @returns true for the user's own folder name
+ */
+export function hasOwnId(calendar: Record<string, unknown>): boolean {
+  return calendar[ID_AUTO_KEY] === false;
+}
+
+/**
+ * The channels 0.20.x had directly below the instance. No calendar gets one of these ids: its folder would stand
+ * where the old tree still waits for its move into the first calendar's folder.
+ */
+export const OLD_ROOT_CHANNELS: readonly string[] = ["today", "yesterday", "tomorrow", "dayAfterTomorrow", "next"];
+
+/**
+ * The ids that are taken for a calendar: the channels of the old tree ({@link OLD_ROOT_CHANNELS}) and what every
+ * other calendar of the list holds or held before — the card
  * notes the saved id as soon as an edit leaves it. A moved datapoint goes on recording under its first id, so a
  * second calendar at that id would write into the same series, and deleting it would delete both. The rule reads no
  * recording and always holds. A calendar that left the list takes nothing any more.
@@ -1075,7 +1096,7 @@ export function formerIds(calendar: Record<string, unknown>): string[] {
  */
 export function takenIds(list: readonly Record<string, unknown>[], index: number): Set<string> {
   const others = list.filter((_c, i) => i !== index);
-  return new Set(others.flatMap(c => [c.id, ...formerIds(c)]).filter(isCalendarId));
+  return new Set([...others.flatMap(c => [c.id, ...formerIds(c)]).filter(isCalendarId), ...OLD_ROOT_CHANNELS]);
 }
 
 // --- the folders follow their calendars: one rule for the run and the card's red box ---------------

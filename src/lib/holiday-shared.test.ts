@@ -22,6 +22,9 @@ import {
   typeRank,
   listDamage,
   takenIds,
+  hasOwnId,
+  OLD_ROOT_CHANNELS,
+  uniqueCalendarId,
 } from "./holiday-shared";
 
 // ─── the collision rule (audit finding F6) ──────────────────────────────────
@@ -273,8 +276,21 @@ describe("the calendar list: its damage and the ids that are taken", () => {
       { id: "a", formerIds: ["b", "NO ID", 1] },
       { id: "c", formerIds: "damaged" },
     ];
-    expect([...takenIds(list, 0)]).toEqual(["c"]);
-    expect([...takenIds(list, 1)]).toEqual(["a", "b"]);
-    expect([...takenIds(list, -1)]).toEqual(["a", "b", "c"]);
+    expect([...takenIds(list, 0)]).toEqual(["c", ...OLD_ROOT_CHANNELS]);
+    expect([...takenIds(list, 1)]).toEqual(["a", "b", ...OLD_ROOT_CHANNELS]);
+    expect([...takenIds(list, -1)]).toEqual(["a", "b", "c", ...OLD_ROOT_CHANNELS]);
+  });
+
+  it("the channels of the old tree are always taken", () => {
+    expect(uniqueCalendarId("today", takenIds([], -1))).toBe("today-2");
+  });
+
+  it("only the mark makes a folder name the user's own", () => {
+    expect([{}, { idAuto: true }, { idAuto: null }, { idAuto: false }].map(hasOwnId)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
   });
 });

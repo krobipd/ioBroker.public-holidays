@@ -22,7 +22,7 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { I18n } from "@iobroker/gui-components";
 
 import Holidays from "date-holidays";
-import { listDamage, readCalendarList } from "../../src/lib/holiday-shared.js";
+import { calendarSlug, hasOwnId, listDamage, readCalendarList } from "../../src/lib/holiday-shared.js";
 import { resolveCountryName } from "../../src/lib/country-codes.js";
 import {
   addCalendar,
@@ -37,6 +37,7 @@ import {
   rebuildCalendarId,
   removeCalendar,
   repairUids,
+  setCalendarId,
   setCalendarName,
   treeChanges,
 } from "./calendar-list";
@@ -122,6 +123,69 @@ function DraftField({
   );
 }
 
+/**
+ * The folder of a calendar in the object tree. What the user types is made into an id at once and written with every
+ * keystroke; the id that is written can differ from the typed text (no hyphen at the end, a number when the id is
+ * taken, the automatic one while the field is empty), so the field shows the text until it is left, then the id.
+ * The line below names the folder as it is stored at any moment.
+ *
+ * @param root0 the field's props
+ * @param root0.label the field label
+ * @param root0.namespace the instance namespace
+ * @param root0.value the stored id
+ * @param root0.explanation what the user can do with it
+ * @param root0.onType called with what the field shows after each keystroke
+ * @param root0.testId the data-testid of the line below; the input's ends in `-input`
+ */
+function FolderField({
+  label,
+  namespace,
+  value,
+  explanation,
+  onType,
+  testId,
+}: {
+  label: string;
+  namespace: string;
+  value: string;
+  explanation: string;
+  onType: (value: string) => void;
+  testId: string;
+}): React.JSX.Element {
+  const [typed, setTyped] = React.useState<string | null>(null);
+  return (
+    <TextField
+      fullWidth
+      size="small"
+      variant="standard"
+      label={label}
+      value={typed ?? value}
+      placeholder={value}
+      helperText={
+        <>
+          <Box
+            component="span"
+            sx={{ display: "block", fontFamily: "monospace", wordBreak: "break-all" }}
+            data-testid={testId}
+          >
+            {`${namespace}.${value}`}
+          </Box>
+          {explanation}
+        </>
+      }
+      slotProps={{
+        htmlInput: { "data-testid": `${testId}-input`, spellCheck: false, autoCapitalize: "none", autoComplete: "off" },
+      }}
+      onChange={e => {
+        const text = calendarSlug(e.target.value, true);
+        setTyped(text);
+        onType(text);
+      }}
+      onBlur={() => setTyped(null)}
+    />
+  );
+}
+
 /** Props of the calendar list. */
 export interface CalendarListProps {
   /** The jsonConfig `native` record. */
@@ -142,9 +206,9 @@ export interface CalendarListProps {
 
 /**
  * The calendars as a list that folds open, like lists in the admin elsewhere: a calendar open shows
- * its name (the one field the user types) and its folder in the object tree on top, below them the
- * five tiers of the single-calendar card. The folder's id is never typed — it follows location and
- * types; a folder that would move on saving shows in yellow below it and gathered below the list. A list
+ * its name and its folder in the object tree on top, below them the five tiers of the single-calendar
+ * card. Both follow the settings until the user types something else; a folder that would move on saving
+ * shows in yellow below it and gathered below the list. A list
  * damaged by an edit by hand is repaired by a button, never on opening (K15).
  *
  * @param props the native records, the instance and the write callback
@@ -270,19 +334,14 @@ export function CalendarList(props: CalendarListProps): React.JSX.Element {
                 testId={`cal-${index}-name`}
               />
               <Box sx={{ mt: 1.5 }}>
-                <Typography
-                  variant="caption"
-                  color="text.secondary"
-                >
-                  {t("ph_cal_folder")}
-                </Typography>
-                <Typography
-                  variant="body2"
-                  sx={{ fontFamily: "monospace", wordBreak: "break-all" }}
-                  data-testid={`cal-${index}-folder`}
-                >
-                  {`${namespace}.${id}`}
-                </Typography>
+                <FolderField
+                  label={t("ph_cal_folder")}
+                  namespace={namespace}
+                  value={id}
+                  explanation={t(hasOwnId(cal) ? "ph_cal_folder_own" : "ph_cal_folder_auto")}
+                  onType={v => write(setCalendarId(list, index, v, original, ctx))}
+                  testId={`cal-${index}-folder`}
+                />
                 {problem ? (
                   <Stack
                     direction="row"

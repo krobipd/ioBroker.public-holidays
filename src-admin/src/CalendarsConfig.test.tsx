@@ -448,10 +448,75 @@ describe("the calendar list", () => {
     expect([isOpen(0), isOpen(1)]).toEqual(["true", "false"]);
   });
 
-  it("shows the folder, with no field to type an id into", async () => {
+  it("shows the folder and whose name it is", async () => {
     const { container: el } = await mount(native(calendar({ country: "DE", typePublic: true })));
-    expect(byTestId(el, "cal-0-id")).toBeNull();
-    expect(byTestId(el, "cal-0-folder")?.textContent).toBe("public-holidays.0.mine");
+    const input = byTestId(el, "cal-0-folder-input") as HTMLInputElement;
+    expect([input.value, byTestId(el, "cal-0-folder")?.textContent]).toEqual(["mine", "public-holidays.0.mine"]);
+    expect(byTestId(el, "cal-0")?.textContent).toContain(en.ph_cal_folder_auto);
+    typeInto(input, "mine-too");
+    await settle(100);
+    expect(byTestId(el, "cal-0")?.textContent).toContain(en.ph_cal_folder_own);
+  });
+
+  /**
+   * Types into the folder field of the first calendar and leaves it.
+   *
+   * @param texts what the field holds after each step
+   * @param others more calendars of the list
+   * @returns per step what the field shows, the line below it and the stored id; at the end what the field shows
+   */
+  async function typing(texts: string[], ...others: Record<string, unknown>[]): Promise<unknown[]> {
+    const { container: el, writes } = await mount(
+      native(calendar({ country: "DE", typePublic: true }, { uid: "c1", id: "de-public" }), ...others),
+    );
+    if (others.length > 0) {
+      click(byTestId(el, "cal-0")!.querySelector(".MuiAccordionSummary-root")!);
+      await settle(50);
+    }
+    const input = byTestId(el, "cal-0-folder-input") as HTMLInputElement;
+    act(() => input.focus());
+    const seen: unknown[] = [];
+    for (const text of texts) {
+      typeInto(input, text);
+      await settle(50);
+      const { id } = calendarsOf(writes[writes.length - 1])[0];
+      expect(byTestId(el, "cal-0-folder")?.textContent).toBe(`public-holidays.0.${String(id)}`);
+      seen.push([input.value, id]);
+    }
+    act(() => input.blur());
+    seen.push(input.value);
+    return seen;
+  }
+
+  it("a hyphen can be typed: the field keeps the text, the stored id is valid at any time", async () => {
+    expect(await typing(["Heinz", "heinz-", "heinz-ö"])).toEqual([
+      ["heinz", "heinz"],
+      ["heinz-", "heinz"],
+      ["heinz-oe", "heinz-oe"],
+      "heinz-oe",
+    ]);
+  });
+
+  it("a hyphen at the end is gone once the user leaves the field", async () => {
+    expect(await typing(["heinz-"])).toEqual([["heinz-", "heinz"], "heinz"]);
+  });
+
+  it("a taken name: the number shows below the field at once, in the field when the user leaves it", async () => {
+    const oma = calendar({ country: "AT", typePublic: true }, { uid: "c2", id: "oma" });
+    expect(await typing(["oma-e", "oma"], oma)).toEqual([["oma-e", "oma-e"], ["oma", "oma-2"], "oma-2"]);
+  });
+
+  it("emptied, the field stays empty over the automatic name as its placeholder, then shows it", async () => {
+    const { container: el } = await mount(
+      native(calendar({ country: "DE", typePublic: true }, { id: "oma", idAuto: false })),
+    );
+    const input = byTestId(el, "cal-0-folder-input") as HTMLInputElement;
+    act(() => input.focus());
+    typeInto(input, "");
+    await settle(100);
+    expect([input.value, input.placeholder]).toEqual(["", "de-public"]);
+    act(() => input.blur());
+    expect(input.value).toBe("de-public");
   });
 
   it("a typed name is the user's from then on and never moves the folder", async () => {

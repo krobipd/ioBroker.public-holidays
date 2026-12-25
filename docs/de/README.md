@@ -33,14 +33,18 @@ für sich und schreibt seine Datenpunkte in einen eigenen Ordner — zum Beispie
 
 - **Kalender anlegen** setzt einen neuen Kalender ans Ende der Liste. Er beginnt wie eine neue
   Instanz: kein Land (dann gilt das Systemland), nur gesetzliche Feiertage.
-- **Kopieren** übernimmt alle Einstellungen; der Name bekommt „(Kopie)“, die Kennung die nächste freie Zahl.
-  **Löschen** nimmt den Kalender sofort ohne Rückfrage aus der Liste — wirksam wird das erst beim
-  Speichern. Die **Pfeile** ändern nur die Reihenfolge der Liste.
+- **Kopieren** übernimmt alle Einstellungen; der Name bekommt „(Kopie)“, die Kennung bildet der Adapter
+  neu, mit der nächsten freien Zahl. **Löschen** nimmt den Kalender sofort ohne Rückfrage aus der Liste —
+  wirksam wird das erst beim Speichern. Die **Pfeile** ändern nur die Reihenfolge der Liste.
 - **Name** steht am Ordner im Objektbaum. Bleibt er leer, bildet ihn der Adapter: Land · Bundesland ·
   Region, so weit gewählt — „Deutschland · Nordrhein-Westfalen“, „Systemland · Bayern“. Feiertagstypen,
   Brückentage und Ausschlüsse kommen nicht hinein. Ein selbst eingetippter Name bleibt stehen.
-- **Der Ordner** steht nur zum Lesen unter dem Namen: Seine **Kennung** bildet der Adapter, du tippst sie nie.
-- **Die Kennung** sagt, wo ein Kalender gilt und welche Feiertage er enthält:
+- **Ordner im Objektbaum** steht unter dem Namen. Seine **Kennung** bildet der Adapter, bis du im Feld eine
+  eigene einträgst, zum Beispiel `oma`. Deine eigene bleibt immer stehen, auch wenn du Land, Bundesland,
+  Region oder Feiertagstypen änderst. Leerst du das Feld, bildet der Adapter sie wieder. Erlaubt sind die
+  Buchstaben a–z, Ziffern und Bindestriche; anderes wird beim Tippen umgewandelt (`ä` wird `ae`), und eine
+  belegte Kennung bekommt eine Zahl. Die Zeile unter dem Feld zeigt immer den Ordner, der gespeichert wird.
+- **Die automatische Kennung** sagt, wo ein Kalender gilt und welche Feiertage er enthält:
   `<land>[-<bundesland>][-<region>]-<arten>`, klein geschrieben, die Arten in der Reihenfolge gesetzlich,
   Bank, Schule, optional, Gedenktag — `de-by-school`, `at-bank`, `de-nw-public`. Ein Kalender, der dem
   Systemland folgt, beginnt mit `system`. Ist der Code eines Bundeslands oder einer Region nur eine Zahl,
@@ -51,12 +55,13 @@ für sich und schreibt seine Datenpunkte in einen eigenen Ordner — zum Beispie
   Hand im Instanzobjekt bearbeitete Liste kann eine leere oder doppelte Kennung tragen: Der Kalender wird
   rot, Speichern bleibt gesperrt, und **Kennung neu bilden** behebt es. Solange in einer solchen Liste ein
   Eintrag beschädigt ist, löscht der Adapter keinen Ordner und nennt den Schaden im Log.
-- **Ändern sich Land, Bundesland, Region oder Feiertagstypen**, zieht der Ordner beim Speichern um, mit
-  Werten, Räumen, Funktionen, Aliasen und Aufzeichnung. Brückentage, Ausschlüsse und der Name ziehen nie
-  um, und ein „-2“ bleibt, auch wenn sein Zwilling gelöscht wird; wer eine Einstellung zurückdreht,
-  bekommt den gespeicherten Ordner zurück. Vor dem Speichern steht der Umzug gelb unter dem Ordner und
-  unter der Liste, und ein roter Kasten direkt über dem Speichern-Knopf nennt jeden Ordner, der umzieht
-  oder gelöscht wird. Fest eingetragene Pfade in Skripten musst du selbst anpassen.
+- **Ändert sich die Kennung**, zieht der Ordner beim Speichern um, mit Werten, Räumen, Funktionen,
+  Aliasen und Aufzeichnung. Die automatische ändert sich mit Land, Bundesland, Region und Feiertagstypen.
+  Brückentage, Ausschlüsse und der Name ziehen nie um, und ein „-2“ bleibt, auch wenn sein Zwilling
+  gelöscht wird; wer eine Einstellung zurückdreht, bekommt den gespeicherten Ordner zurück. Vor dem
+  Speichern steht der Umzug gelb unter dem Ordner und unter der Liste, und ein roter Kasten direkt über
+  dem Speichern-Knopf nennt jeden Ordner, der umzieht oder gelöscht wird. Fest eingetragene Pfade in
+  Skripten musst du selbst anpassen.
 - **Ein gelöschter Kalender** nimmt seinen Ordner mit allem darunter mit. Die zwei Optionen unter
   **Löschen von Datenpunkten** entscheiden, was mit einem Datenpunkt geschieht, den du aufzeichnest
   (history, sql, influxdb) oder den ein anderer Adapter wie telegram nutzt: Mit **Datenpunkte löschen**

@@ -59,12 +59,12 @@ guided card, worked through from top to bottom:
 | Excluded holidays | Pick individual holidays to exclude from detection.                                                                                                                           |
 | Detected holidays | A live preview of the holidays the adapter will detect for the current selection.                                                                                             |
 
-| Calendar list       | Description                                                                                                                                     |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Name                | Shown on the folder. Empty means automatic: country · state · region, as far as chosen (e.g. "Germany · North Rhine-Westphalia").               |
-| Folder              | The folder's ID in the object tree, shown read-only — the adapter builds it from location and holiday types, see [Calendar IDs](#calendar-ids). |
-| Add calendar        | A new calendar at the end of the list, starting like a new instance: no country (the system country applies), public holidays only.             |
-| Copy / Delete / ↑ ↓ | Copy takes every setting (name with "(copy)", ID with the next free number); delete takes effect on saving; the arrows change the order only.   |
+| Calendar list       | Description                                                                                                                                                |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name                | Shown on the folder. Empty means automatic: country · state · region, as far as chosen (e.g. "Germany · North Rhine-Westphalia").                          |
+| Folder              | The folder's ID in the object tree. The adapter builds it from location and holiday types until you type your own, see [Calendar IDs](#calendar-ids).      |
+| Add calendar        | A new calendar at the end of the list, starting like a new instance: no country (the system country applies), public holidays only.                        |
+| Copy / Delete / ↑ ↓ | Copy takes every setting (name with "(copy)", an automatic ID with the next free number); delete takes effect on saving; the arrows change the order only. |
 
 Before you save, a folder that would move shows in yellow under it and below the list, and a red box
 right above the Save button lists every folder that moves or is deleted.
@@ -85,9 +85,12 @@ lower case, the types in the order public, bank, school, optional, observance �
 code is only a number, its name stands instead: Styria (code 6) gives `at-steiermark-public`. Two calendars
 with the same standard ID get `-2`, `-3` ….
 
-The ID is never typed. Changing the country, state, region or holiday types moves the folder on saving, with
-its values, rooms, functions, aliases and recording; bridge days, exclusions and the name never move it, and a
-`-2` stays even when its twin is deleted. Fixed paths in scripts you have to adjust yourself. Only a list
+This automatic ID follows: changing the country, state, region or holiday types changes it; bridge days,
+exclusions and the name never do, and a `-2` stays even when its twin is deleted. **Your own ID** — type it
+into the folder field, for example `grandma` — always stays, whatever else you change. Empty the field and the
+adapter builds the ID again. An ID holds the letters a–z, digits and hyphens; other text is converted while you
+type, and an ID that is taken gets a number. Every change of the ID moves the folder on saving, with its
+values, rooms, functions, aliases and recording. Fixed paths in scripts you have to adjust yourself. Only a list
 edited by hand in the instance object can hold an empty ID or one used twice — the calendar turns red, Save
 stays locked, and **Build a new ID** fixes it.
 
@@ -155,6 +158,7 @@ Holidays that last several days (New Year holidays in Russia, Chuseok, Tết, Ei
 
 - New: Several calendars in one instance, each with its own country, state, region and holiday types — e.g. Germany Bavaria schools beside Austria banks.
 - Changed: Each calendar has its own folder now. Example: public-holidays.0.today.isHoliday → public-holidays.0.de-by-public.today.isHoliday. Adjust paths in scripts and VIS.
+- New: The folder of a calendar can have a name of your own. It always stays; empty the field and the adapter builds the name again.
 - Changed: English holiday names use the typographic apostrophe (New Year’s Day instead of New Year's Day) — check scripts that compare names.
 - Changed: Holidays carry the country's own names — "Christtag" and "Stefanitag" in Austria, "Stephanstag" in Switzerland, "Labor Day" in the US.
 - Changed: Requires js-controller 8.0.2 and Admin 8.3.27, the current stable.

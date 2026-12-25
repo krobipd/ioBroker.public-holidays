@@ -1,12 +1,15 @@
 import {
   type AreaNameSource,
   CALENDAR_LIST_KEY,
+  calendarSlug,
   type CalendarScope,
   enabledTypeKeys,
   type FolderMove,
   FORMER_IDS_KEY,
   formerIds,
   freshCalendarFields,
+  hasOwnId,
+  ID_AUTO_KEY,
   isCalendarId,
   listDamage,
   planFolders,
@@ -25,7 +28,7 @@ import { resolveCountryName } from "../../src/lib/country-codes.js";
 // operation is testable without a page. Every operation returns a NEW list; the card writes it in
 // one whole-record write (K14).
 
-/** One stored calendar: its location and holiday fields plus uid, name (with its auto flag) and id. */
+/** One stored calendar: its location and holiday fields plus uid, name and id (each with its auto flag). */
 export type CalendarRecord = Record<string, unknown>;
 
 /** What the standard name and id are built from besides the calendar itself. */
@@ -139,11 +142,53 @@ function standardId(cal: CalendarRecord, ctx: NamingContext): string {
 }
 
 /**
- * The id after a change. The card never takes an id from the user (krobi 2026-11-21): it is built
- * from location and types, and only when those change — bridge days, excludes and the name leave the
- * folder where it is, so a `-2` stays even when its twin is gone. Back on the location and types the
- * calendar was saved with, it gets its saved id back: an edit undone moves nothing. An id that
- * cannot be saved stays as it is, too, until location or types change or the button builds a new one.
+ * The id the adapter builds from location and types. On the location and types the calendar was saved with,
+ * it is the saved one: an edit undone moves nothing. Not when that one was the user's own — it would come
+ * back as an automatic one.
+ *
+ * @param list the calendars
+ * @param index the calendar
+ * @param original the calendars as saved
+ * @param ctx system country and date-holidays
+ * @returns the id
+ */
+function automaticId(
+  list: readonly CalendarRecord[],
+  index: number,
+  original: readonly CalendarRecord[],
+  ctx: NamingContext,
+): string {
+  const cal = list[index];
+  const base = standardId(cal, ctx);
+  const saved = savedOf(cal, original);
+  if (
+    saved &&
+    !hasOwnId(saved) &&
+    isCalendarId(saved.id) &&
+    !heldByAnother(list, index, saved.id) &&
+    standardId(saved, ctx) === base
+  ) {
+    return saved.id;
+  }
+  return uniqueCalendarId(base, takenIds(list, index));
+}
+
+/**
+ * The calendar without the mark of the user's own id — the adapter builds it again.
+ *
+ * @param cal the calendar
+ * @returns the calendar, its id unchanged
+ */
+function withAutomaticId(cal: CalendarRecord): CalendarRecord {
+  const { [ID_AUTO_KEY]: _dropped, ...rest } = cal;
+  return rest;
+}
+
+/**
+ * The id after a change of the settings. One the user typed always stays (krobi 2026-12-25 18:58,
+ * {@link setCalendarId}). An automatic one is built from location and types, and only when those change —
+ * bridge days, excludes and the name leave the folder where it is, so a `-2` stays even when its twin is gone.
+ * An id that cannot be saved stays as it is, too, until location or types change or the button builds a new one.
  *
  * @param list the calendars, the changed one already changed
  * @param index the calendar that changed
@@ -160,20 +205,14 @@ function followingId(
   ctx: NamingContext,
 ): unknown {
   const cal = list[index];
-  const base = standardId(cal, ctx);
-  if (base === standardId(before, ctx)) {
+  if (hasOwnId(cal) || standardId(cal, ctx) === standardId(before, ctx)) {
     return cal.id;
   }
-  const saved = savedOf(cal, original);
-  if (saved && isCalendarId(saved.id) && !heldByAnother(list, index, saved.id) && standardId(saved, ctx) === base) {
-    return saved.id;
-  }
-  return uniqueCalendarId(base, takenIds(list, index));
+  return automaticId(list, index, original, ctx);
 }
 
 /**
- * Change settings of one calendar — the id follows location and types, the name follows while it
- * is automatic.
+ * Change settings of one calendar — id and name follow while they are automatic.
  *
  * @param list the calendars
  * @param index the calendar
@@ -204,8 +243,7 @@ export function patchCalendar(
 
 /**
  * A new id for a calendar whose id cannot be saved — only a list edited by hand in the instance
- * object can hold one, never the card. The button that calls it is the only way it changes without
- * a change of location or types; opening the page never writes it (K15).
+ * object can hold one, never the card. The new one is an automatic one; opening the page never writes it (K15).
  *
  * @param list the calendars
  * @param index the calendar
@@ -221,7 +259,34 @@ export function rebuildCalendarId(
 ): CalendarRecord[] {
   const next = list.map(c => ({ ...c }));
   next[index].id = uniqueCalendarId(standardId(next[index], ctx), takenIds(next, index));
-  next[index] = withFormerIds(next[index], original);
+  next[index] = withFormerIds(withAutomaticId(next[index]), original);
+  return next;
+}
+
+/**
+ * The user types a folder name — from then on it is the user's own and stays, until the field is emptied: then the
+ * adapter builds it again. The text is made into an id; one that is taken gets the next free number.
+ *
+ * @param list the calendars
+ * @param index the calendar
+ * @param text what the field holds
+ * @param original the calendars as saved
+ * @param ctx system country and date-holidays
+ * @returns the new list
+ */
+export function setCalendarId(
+  list: readonly CalendarRecord[],
+  index: number,
+  text: string,
+  original: readonly CalendarRecord[],
+  ctx: NamingContext,
+): CalendarRecord[] {
+  const next = list.map(c => ({ ...c }));
+  const wanted = calendarSlug(text);
+  const cal = wanted
+    ? { ...next[index], id: uniqueCalendarId(wanted, takenIds(next, index)), [ID_AUTO_KEY]: false }
+    : { ...withAutomaticId(next[index]), id: automaticId(next, index, original, ctx) };
+  next[index] = withFormerIds(cal, original);
   return next;
 }
 
@@ -297,9 +362,9 @@ export function addCalendar(
 
 /**
  * A copy below the calendar with all its settings: the name gets the suffix (and is the user's from
- * then on), the id is the standard id of the same location and types with the next free number —
- * built from the standard, never from the copied id, so a copy of `de-by-public-2` is
- * `de-by-public-3`, not `de-by-public-2-2`.
+ * then on), the id is an automatic one again: the standard id of the same location and types with the
+ * next free number — never built from the copied id, so a copy of `de-by-public-2` is `de-by-public-3`,
+ * not `de-by-public-2-2`.
  *
  * @param list the calendars
  * @param index the calendar copied
@@ -317,7 +382,7 @@ export function copyCalendar(
 ): CalendarRecord[] {
   const { [FORMER_IDS_KEY]: _notCopied, ...source } = JSON.parse(JSON.stringify(list[index])) as CalendarRecord;
   const copy = {
-    ...source,
+    ...withAutomaticId(source),
     uid: nextUid(list, original),
     name,
     nameAuto: false,

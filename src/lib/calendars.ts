@@ -6,6 +6,7 @@ import {
   enabledTypeKeys,
   FIRST_CALENDAR_UID,
   freshCalendarFields,
+  hasOwnId,
   isCalendarId,
   readCalendarList,
   readTrimmed,
@@ -113,7 +114,7 @@ export function legacyCalendar(native: Record<string, unknown>, systemCountry: s
 
 /**
  * Whether a calendar is the manifest's default as an update adds it: nothing chosen, nothing named. The
- * automatic name the card fills in is no change.
+ * automatic name the card fills in is no change; a folder name the user typed is one, also when it reads the same.
  *
  * @param calendar the calendar record
  * @returns true while the user has not changed it
@@ -123,6 +124,7 @@ function isDefaultCalendar(calendar: Record<string, unknown>): boolean {
   return (
     calendar.uid === FIRST_CALENDAR_UID &&
     (calendar.nameAuto === true || readTrimmed(calendar, "name") === "") &&
+    !hasOwnId(calendar) &&
     calendar.id === standardIdOf(calendarScope(fresh, ""), new Holidays()) &&
     Object.entries(fresh).every(([key, value]) => JSON.stringify(calendar[key]) === JSON.stringify(value))
   );

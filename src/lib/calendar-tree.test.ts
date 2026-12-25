@@ -11,7 +11,7 @@ import {
   reconcileCalendarTree,
   touchesOpen,
 } from "./calendar-tree";
-import { treeCalendars } from "./holiday-shared";
+import { OLD_ROOT_CHANNELS, treeCalendars } from "./holiday-shared";
 import { KnownObjects } from "./known-objects";
 import { CALENDAR_CHANNELS, type CalendarFolder } from "./state-publisher";
 
@@ -90,6 +90,10 @@ function run(list: Array<{ uid: string; id: string }>): {
   const calendars = treeCalendars(list);
   return { calendars, folders: calendars.map(c => ({ id: c.id, uid: c.uid, name: c.id })) };
 }
+
+it("the channels no calendar may be named after are the ones a calendar folder holds", () => {
+  expect([...OLD_ROOT_CHANNELS].sort()).toEqual([...CALENDAR_CHANNELS].sort());
+});
 
 describe("calendarFolders", () => {
   it("lists the folders directly below the instance that carry a calendar uid", async () => {

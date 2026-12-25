@@ -32,14 +32,18 @@ Germany North Rhine-Westphalia public holidays side by side in one instance.
 
 - **Add calendar** puts a new calendar at the end of the list. It starts like a new instance: no
   country (the system country applies), public holidays only.
-- **Copy** takes every setting; the name gets "(copy)", the ID the next free number. **Delete** removes the calendar
-  from the list at once, without asking — it takes effect only when you save. The **arrows** change the
-  order of the list only.
+- **Copy** takes every setting; the name gets "(copy)", and the adapter builds a new ID with the next free
+  number. **Delete** removes the calendar from the list at once, without asking — it takes effect only when
+  you save. The **arrows** change the order of the list only.
 - **Name** is shown on the folder in the object tree. Left empty it is automatic: country · state ·
   region, as far as chosen — "Germany · North Rhine-Westphalia", "System country · Bavaria". Holiday types,
   bridge days and exclusions never go in. A name you type stays.
-- **The folder** is shown read-only below the name: the adapter builds its ID, you never type it.
-- **The ID** says where a calendar applies and which holidays it holds:
+- **Folder in the object tree** stands below the name. The adapter builds its **ID** until you type your own
+  into the field, for example `grandma`. Your own always stays, also when you change country, state, region or
+  holiday types. Empty the field and the adapter builds the ID again. Allowed are the letters a–z, digits and
+  hyphens; other text is converted while you type (`ä` becomes `ae`), and an ID that is taken gets a number.
+  The line below the field always shows the folder that will be saved.
+- **The automatic ID** says where a calendar applies and which holidays it holds:
   `<country>[-<state>][-<region>]-<types>`, lower case, the types in the order public, bank, school,
   optional, observance — `de-by-school`, `at-bank`, `de-nw-public`. A calendar that follows the system
   country starts with `system`. Where a state or region code is only a number, its name stands instead:
@@ -49,11 +53,12 @@ Germany North Rhine-Westphalia public holidays side by side in one instance.
   Only a list edited by hand in the instance object can hold an empty ID or one used twice: the calendar
   turns red, Save stays locked, and **Build a new ID** fixes it. While such a list holds a damaged entry,
   the adapter deletes no folder and names the damage in the log.
-- **When country, state, region or holiday types change**, the folder moves on saving, with its values,
-  rooms, functions, aliases and recording. Bridge days, exclusions and the name never move it, and a `-2`
-  stays even when its twin is deleted; changing a setting back gives the saved folder back. Before you
-  save, the move shows in yellow under the folder and below the list, and a red box right above the Save
-  button lists every folder that moves or is deleted. Fixed paths in scripts you have to adjust yourself.
+- **When the ID changes**, the folder moves on saving, with its values, rooms, functions, aliases and
+  recording. The automatic one changes with country, state, region and holiday types. Bridge days,
+  exclusions and the name never move it, and a `-2` stays even when its twin is deleted; changing a
+  setting back gives the saved folder back. Before you save, the move shows in yellow under the folder
+  and below the list, and a red box right above the Save button lists every folder that moves or is
+  deleted. Fixed paths in scripts you have to adjust yourself.
 - **A deleted calendar** takes its folder with everything below it. The two options under **Deleting
   datapoints** decide what happens to a datapoint you record (history, sql, influxdb) or another adapter
   such as telegram uses: with **Delete datapoints** on (the default) it is deleted too, with it off it

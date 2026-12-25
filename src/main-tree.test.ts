@@ -335,6 +335,31 @@ describe("the takeover of 0.20.x into the calendar list, through the start", () 
     expect(ownIds(stub).filter(id => !id.includes("."))).toEqual(["de-by-public", "de-by-public-2"]);
   });
 
+  it("a first calendar whose folder the user named stays, also when it reads like the automatic one", async () => {
+    const [untouched] = structuredClone(manifest.native.calendars) as Array<Record<string, unknown>>;
+    const { list } = await update([{ ...untouched, idAuto: false }]);
+    expect(list).toEqual([{ ...untouched, idAuto: false }]);
+  });
+
+  it("the calendar taken over has an automatic folder name", async () => {
+    const { list } = await update(structuredClone(manifest.native.calendars));
+    expect(uidsAndIds(list)).toEqual([["c1", "de-by-public"]]);
+    expect(list[0]).not.toHaveProperty("idAuto");
+  });
+
+  it("a folder the user named like a channel of the old tree does not stand in its way", async () => {
+    // what the card makes of "today" and "next" (`takenIds`)
+    const named = [own("c1", "today-2", { idAuto: false }), own("k2", "next-2", { idAuto: false, country: "CH" })];
+    const { stub, native } = await update(named);
+    stub.config = structuredClone(native);
+    await stub.emit("ready");
+    expect(infos(stub).filter(l => l.startsWith("Moved"))).toEqual(
+      CALENDAR_CHANNELS.map(ch => `Moved ${NS}.${ch} → ${NS}.today-2.${ch}`),
+    );
+    expect(ownIds(stub).filter(id => !id.includes("."))).toEqual(["next-2", "today-2"]);
+    expect(stub.states.get(`${NS}.today-2.today.isHoliday`)).toMatchObject({ ts: TS, lc: LC });
+  });
+
   it("an id another calendar held before is taken for the one of 0.20.x, too", async () => {
     const mine = own("k2", "ch-public", { country: "CH", formerIds: ["de-by-public"] });
     expect(uidsAndIds((await update([mine])).list)).toEqual([
@@ -727,7 +752,8 @@ describe("a stop of the instance", () => {
     return { stub, writes: landed, atEnd };
   }
 
-  it("in the middle of a run it reports done after the last write, wherever it comes", async () => {
+  // one whole start per write, so it needs more than the default time on a busy machine
+  it("in the middle of a run it reports done after the last write, wherever it comes", { timeout: 60000 }, async () => {
     const { writes } = await stopAt(0);
     expect(writes).toBeGreaterThan(20);
     for (let at = 1; at <= writes; at++) {

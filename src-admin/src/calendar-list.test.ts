@@ -14,6 +14,7 @@ import {
   rebuildCalendarId,
   removeCalendar,
   repairUids,
+  setCalendarId,
   setCalendarName,
   treeChanges,
 } from "./calendar-list";
@@ -179,6 +180,79 @@ describe("an id another calendar holds, held when saved or held before is taken"
   });
 });
 
+describe("a folder name the user typed", () => {
+  const saved = [auto({ uid: "c2", id: "de-by-public-2", country: "DE", state: "BY" })];
+  const own = setCalendarId(saved, 0, "Oma Erna", saved, ctx);
+
+  it("is made into an id, marked as the user's and notes the id before", () => {
+    expect(own).toEqual([{ ...saved[0], id: "oma-erna", idAuto: false, formerIds: ["de-by-public-2"] }]);
+    expect(treeChanges(saved, own).moves).toEqual([{ uid: "c2", from: "de-by-public-2", to: "oma-erna" }]);
+  });
+
+  it.each([
+    ["country", { country: "AT", state: "", region: "" }],
+    ["state", { state: "BE" }],
+    ["region", { region: "A" }],
+    ["type", { typeBank: true }],
+  ])("stays when the %s changes, before and after saving", (_what, patch) => {
+    expect(patchCalendar(own, 0, patch, saved, ctx)[0]).toMatchObject({ id: "oma-erna", idAuto: false });
+    expect(patchCalendar(own, 0, patch, own, ctx)[0]).toMatchObject({ id: "oma-erna", idAuto: false });
+  });
+
+  it("emptied before saving, the entry is again as it was saved", () => {
+    expect(setCalendarId(own, 0, "", saved, ctx)).toEqual(saved);
+  });
+
+  it("emptied after saving, the adapter builds it — never the saved one, which was the user's", () => {
+    const emptied = setCalendarId(own, 0, " - ", own, ctx);
+    // the calendar goes back to the standard id; the number is only for a taken one
+    expect(emptied).toEqual([{ ...saved[0], id: "de-by-public", formerIds: ["de-by-public-2", "oma-erna"] }]);
+    const elsewhere = patchCalendar(emptied, 0, { state: "BE" }, own, ctx);
+    expect(elsewhere[0].id).toBe("de-be-public");
+    expect(patchCalendar(elsewhere, 0, { state: "BY" }, own, ctx)[0].id).toBe("de-by-public");
+  });
+
+  it("emptied on another location, the id is the one of that location", () => {
+    const moved = patchCalendar(own, 0, { state: "BE" }, saved, ctx);
+    expect(setCalendarId(moved, 0, "", saved, ctx)[0].id).toBe("de-be-public");
+  });
+
+  it("the automatic name typed is the user's all the same", () => {
+    const typed = setCalendarId(saved, 0, "de-by-public-2", saved, ctx);
+    expect(typed).toEqual([{ ...saved[0], idAuto: false }]);
+    expect(patchCalendar(typed, 0, { state: "BE" }, saved, ctx)[0].id).toBe("de-by-public-2");
+  });
+
+  it("gets a number when another calendar holds it or held it before", () => {
+    const list = [auto({ uid: "c1", id: "oma", formerIds: ["opa"] }), auto({ uid: "c2", id: "x" })];
+    expect(setCalendarId(list, 1, "Oma", list, ctx)[1].id).toBe("oma-2");
+    expect(setCalendarId(list, 1, "opa", list, ctx)[1].id).toBe("opa-2");
+    expect(setCalendarId(list, 0, "opa", list, ctx)[0].id).toBe("opa");
+  });
+
+  it("another calendar's automatic id gives way to it", () => {
+    const list = [setCalendarId(saved, 0, "at-public", saved, ctx)[0], auto({ uid: "c1", id: "system-public" })];
+    expect(patchCalendar(list, 1, { country: "AT" }, list, ctx)[1].id).toBe("at-public-2");
+  });
+
+  it.each(["today", "yesterday", "Tomorrow", "next"])("%s, a channel of the old tree, gets a number", name => {
+    expect(setCalendarId(saved, 0, name, saved, ctx)[0].id).toBe(`${name.toLowerCase()}-2`);
+  });
+
+  it("a copy starts with the automatic one and follows its settings", () => {
+    const copied = copyCalendar(own, 0, own, "copy", ctx);
+    expect(copied[1]).not.toHaveProperty("idAuto");
+    expect(copied.map(c => c.id)).toEqual(["oma-erna", "de-by-public"]);
+    expect(patchCalendar(copied, 1, { state: "BE" }, own, ctx)[1].id).toBe("de-be-public");
+  });
+
+  it("the button builds an automatic one", () => {
+    const broken = [auto({ id: "a-", idAuto: false, country: "DE", state: "BY" })];
+    const [rebuilt] = rebuildCalendarId(broken, 0, broken, ctx);
+    expect(rebuilt).toEqual(auto({ id: "de-by-public", country: "DE", state: "BY" }));
+  });
+});
+
 describe("the typed name and an id that cannot be saved", () => {
   it("a typed name is the user's from then on", () => {
     expect(setCalendarName([auto({})], 0, "Heinz")[0]).toMatchObject({ name: "Heinz", nameAuto: false });
@@ -279,6 +353,7 @@ describe("list operations", () => {
     moveCalendar(list, 0, 1);
     rebuildCalendarId(list, 0, [], ctx);
     setCalendarName(list, 0, "x");
+    setCalendarId(list, 0, "x", [], ctx);
     expect(JSON.stringify(list)).toBe(before);
   });
 });

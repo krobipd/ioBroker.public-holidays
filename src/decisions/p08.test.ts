@@ -1,6 +1,8 @@
-// P-08 — the adapter always builds a calendar's folder name from location and holiday types, for example "de-by-public".
-// When the user changes location or types, the folder name changes too and the datapoints move along. Only the calendar's
-// name is the user's to choose; left empty it is made of country, state and region, nothing else.
+// P-08 — The adapter builds a calendar's folder name from its location and holiday types, for example 'de-by-public'. When
+// the user changes the location or the holiday types, this automatic folder name changes too. Once the user has changed
+// the folder name in the adapter's settings, it always stays that way until the user changes or clears it; after clearing,
+// the adapter builds it again. The datapoints move along with every change of the folder name. The calendar's name is free
+// to choose as well. Left empty, it consists of country, state and region, nothing else.
 // (That a change in the settings changes the folder name is decided on the card: src-admin/src/decisions/p08.test.tsx.)
 import { describe, expect, it, vi } from "vitest";
 
@@ -152,6 +154,23 @@ describe("P-08 the folder name of a calendar", () => {
     expect([below(next, "de-by-public"), below(next, "de-by-public-bank")]).toEqual([[], ids]);
     expect(next.objects.get(moved)?.common).toMatchObject({ custom: { "history.0": { enabled: true } } });
     expect(next.states.get(moved)?.lc).toBe(LAST_CHANGE);
+  });
+
+  it("P-08: the user's own folder name is taken as it is, the datapoints move there and stay", async () => {
+    const calendar = { ...BAVARIA, uid: "a1", name: "Mine", nameAuto: false };
+    const first = await start({ calendars: [{ ...calendar, id: "de-by-public" }] });
+    const ids = below(first, "de-by-public");
+    const value = first.states.get(`${first.namespace}.de-by-public.today.isHoliday`);
+    need(ids.length > 0 && value, "the first run created the calendar's datapoints");
+    value.lc = LAST_CHANGE;
+
+    const own = await start({ calendars: [{ ...calendar, id: "oma", idAuto: false }] }, first);
+    expect(Object.keys(folders(own))).toEqual(["oma"]);
+    expect(below(own, "oma")).toEqual(ids);
+    expect(own.states.get(`${own.namespace}.oma.today.isHoliday`)?.lc).toBe(LAST_CHANGE);
+
+    const elsewhere = { ...calendar, state: "BE", typeBank: true, id: "oma", idAuto: false };
+    expect(Object.keys(folders(await start({ calendars: [elsewhere] }, own)))).toEqual(["oma"]);
   });
 });
 
