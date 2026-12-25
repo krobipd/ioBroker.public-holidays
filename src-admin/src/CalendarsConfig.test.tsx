@@ -442,6 +442,10 @@ describe("the calendar list", () => {
 
     expect(calendarsOf(writes[0]).map(c => c.id)).toEqual(["two", "one"]);
     expect(calendarsOf(writes[0])[0]).toEqual(calendarsOf(two)[1]);
+    // the open one stays the same calendar, not the same place
+    const isOpen = (i: number): string | null =>
+      byTestId(el, `cal-${i}`)!.querySelector(".MuiAccordionSummary-root")!.getAttribute("aria-expanded");
+    expect([isOpen(0), isOpen(1)]).toEqual(["true", "false"]);
   });
 
   it("shows the folder, with no field to type an id into", async () => {

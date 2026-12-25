@@ -129,6 +129,12 @@ describe("the texts of several calendars", () => {
     expect(skippedCalendarText({ position: 2, reason: "moving", id: "cal" })).toBe(
       "Calendar 2 ('cal') is skipped in this run, the move of its datapoints is not complete yet — the next start tries again",
     );
+    expect(skippedCalendarText({ position: 2, reason: "held", id: "cal" })).toBe(
+      "Calendar 2 ('cal') is skipped in this run, an unfinished move still holds its folder — the next start tries again",
+    );
+    expect(skippedCalendarText({ position: 2, reason: "taken", id: "cal" })).toBe(
+      "Calendar 2 cannot use the folder 'cal' yet, another calendar of the list still lives there — skipped in this run",
+    );
   });
 
   it("the one summary line names every calendar in list order", () => {

@@ -1064,32 +1064,18 @@ export function formerIds(calendar: Record<string, unknown>): string[] {
 }
 
 /**
- * The ids that are taken for a calendar: what every other calendar of the list holds, held when the list was
- * saved, or held at any time before. A moved datapoint goes on recording under its first id, so a second
- * calendar at that id would write into the same series, and deleting it would delete both. The rule reads no
+ * The ids that are taken for a calendar: what every other calendar of the list holds or held before — the card
+ * notes the saved id as soon as an edit leaves it. A moved datapoint goes on recording under its first id, so a
+ * second calendar at that id would write into the same series, and deleting it would delete both. The rule reads no
  * recording and always holds. A calendar that left the list takes nothing any more.
  *
  * @param list the calendars
  * @param index the calendar the ids are taken for, -1 for a new one
- * @param saved the calendars as saved, for a list that is being edited
  * @returns the taken ids
  */
-export function takenIds(
-  list: readonly Record<string, unknown>[],
-  index: number,
-  saved: readonly Record<string, unknown>[] = [],
-): Set<string> {
-  const ids = new Set<string>();
-  list.forEach((calendar, i) => {
-    if (i === index) {
-      return;
-    }
-    const uid = uidOf(calendar);
-    for (const c of [calendar, ...saved.filter(s => uid !== "" && uidOf(s) === uid)]) {
-      [c.id, ...formerIds(c)].filter(isCalendarId).forEach(id => ids.add(id));
-    }
-  });
-  return ids;
+export function takenIds(list: readonly Record<string, unknown>[], index: number): Set<string> {
+  const others = list.filter((_c, i) => i !== index);
+  return new Set(others.flatMap(c => [c.id, ...formerIds(c)]).filter(isCalendarId));
 }
 
 // --- the folders follow their calendars: one rule for the run and the card's red box ---------------

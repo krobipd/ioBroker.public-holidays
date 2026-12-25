@@ -167,7 +167,7 @@ function followingId(
   if (saved && isCalendarId(saved.id) && !heldByAnother(list, index, saved.id) && standardId(saved, ctx) === base) {
     return saved.id;
   }
-  return uniqueCalendarId(base, takenIds(list, index, original));
+  return uniqueCalendarId(base, takenIds(list, index));
 }
 
 /**
@@ -219,7 +219,7 @@ export function rebuildCalendarId(
   ctx: NamingContext,
 ): CalendarRecord[] {
   const next = list.map(c => ({ ...c }));
-  next[index].id = uniqueCalendarId(standardId(next[index], ctx), takenIds(next, index, original));
+  next[index].id = uniqueCalendarId(standardId(next[index], ctx), takenIds(next, index));
   next[index] = withFormerIds(next[index], original);
   return next;
 }
@@ -290,7 +290,7 @@ export function addCalendar(
 ): CalendarRecord[] {
   const fresh: CalendarRecord = { uid: nextUid(list, original), name: "", nameAuto: true, ...freshCalendarFields() };
   fresh.name = standardName(fresh, ctx);
-  fresh.id = uniqueCalendarId(standardId(fresh, ctx), takenIds(list, -1, original));
+  fresh.id = uniqueCalendarId(standardId(fresh, ctx), takenIds(list, -1));
   return [...list.map(c => ({ ...c })), fresh];
 }
 
@@ -320,7 +320,7 @@ export function copyCalendar(
     uid: nextUid(list, original),
     name,
     nameAuto: false,
-    id: uniqueCalendarId(standardId(source, ctx), takenIds(list, -1, original)),
+    id: uniqueCalendarId(standardId(source, ctx), takenIds(list, -1)),
   };
   const next = list.map(c => ({ ...c }));
   next.splice(index + 1, 0, copy);

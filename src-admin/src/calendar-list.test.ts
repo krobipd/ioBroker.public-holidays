@@ -167,6 +167,8 @@ describe("an id another calendar holds, held when saved or held before is taken"
     }
     const twice = [de("c1", "BY"), de("c2", "BY")];
     expect(rebuildCalendarId(twice, 1, twice, ctx)[1]).toEqual({ ...twice[1], id: "de-by-public-2" });
+    // an edit undone does not bring back an id the other one holds
+    expect(to(to(twice, 1, "HE", twice), 1, "BY", twice)[1].id).toBe("de-by-public-2");
   });
 
   it("the page saves a list in which a calendar already holds an earlier id of another one", () => {
