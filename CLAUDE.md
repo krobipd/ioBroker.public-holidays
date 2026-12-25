@@ -14,8 +14,7 @@ Config-Änderung, js-controller triggert täglich um Mitternacht per Cron, danac
   mitgelieferte Kopie (Entscheidung 26). Die Fassung wählt `npm run update:date-holidays`: die neueste, deren
   `engines.node` den eigenen Node-Boden erfüllt; Wächter `date-holidays-currency.test.ts` (Boden, Karten-Pin,
   mitgelieferte Kopie). date-holidays 4.x (npm `latest`) verlangt Node 26 und bricht die CI (engine-strict); bis der
-  Boden dort ist, gilt der npm-Tag `release-3`. Phase C des Release-Laufs versucht den Sprung auf 4.x trotzdem:
-  vor dem Release-Commit prüfen, dass `package.json` bei 3.x steht.
+  Boden dort ist, gilt der npm-Tag `release-3`; auch der Release-Lauf misst jede Fassung am Node-Boden (Werkbank-Runde 204).
 - **Test-Setup:** gemeinsame Testhilfe `test/helpers.ts` (nicht unter `src/` — dort zählte sie als Produktivcode).
 
 ## Architektur
