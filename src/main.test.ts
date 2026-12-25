@@ -147,13 +147,6 @@ vi.mock("@iobroker/adapter-core", () => {
      */
     setTimeout = (callback: () => void, ms: number): ReturnType<typeof setTimeout> => setTimeout(callback, ms);
     clearTimeout = (timer: ReturnType<typeof setTimeout> | undefined): void => clearTimeout(timer);
-    /** The run's wait for the removal's report line — counted, not waited. */
-    delays: number[] = [];
-    delay(ms: number): Promise<void> {
-      this.delays.push(ms);
-      return Promise.resolve();
-    }
-
     // A plain setState always writes, like the database: an unchanged value is the adapter's to skip.
     setState(id: string, state: { val: unknown; ack: boolean }): Promise<void> {
       this.states.set(this.fullId(id), { val: state.val, ack: state.ack });
@@ -218,7 +211,6 @@ interface StubSurface {
   objectWrites: number;
   stateWrites: number;
   failNextForeignObjectRead: boolean;
-  delays: number[];
   extendObject: (id: string, obj: Partial<ObjEntry>) => Promise<void>;
   setState: (id: string, state: { val: unknown; ack: boolean }) => Promise<void>;
   extendForeignObjectAsync: (id: string, obj: Partial<ObjEntry>) => Promise<void>;
@@ -924,6 +916,17 @@ describe("onUnload", () => {
 
     expect(callback).toHaveBeenCalledTimes(1);
   });
+
+  it("reports done although the run failed", async () => {
+    const { internal, stub } = setup({ country: "DE" });
+    stub.terminate = vi.fn(() => {
+      throw new Error("terminated");
+    });
+    stub.extendObject = () => Promise.reject(new Error("broker write refused"));
+    await expect(internal.onReady()).rejects.toThrow("terminated");
+
+    await new Promise<void>(resolve => internal.onUnload(resolve));
+  });
 });
 
 describe("onReady — diagnostics warnings", () => {
@@ -1117,8 +1120,6 @@ describe("onReady — several calendars (multi-calendar)", () => {
     expect(stub.objects.has("public-holidays.0.gone")).toBe(false);
     expect(stub.objects.has("public-holidays.0.gone.next")).toBe(false);
     expect(stub.objects.has("public-holidays.0.mine")).toBe(true);
-    // the run waits for the removal's report line before it stops
-    expect(stub.delays).toHaveLength(1);
     expect(stub.stop).toHaveBeenCalledTimes(1);
   });
 

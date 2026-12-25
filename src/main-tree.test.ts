@@ -16,7 +16,6 @@ vi.mock("@iobroker/adapter-core", async () => {
 import manifest from "../io-package.json";
 import { type FakeAdapter, FakeTermination } from "./lib/adapter-fake";
 import { LEGACY_SETTING_KEYS } from "./lib/calendars";
-import { REPORT_MS } from "./lib/object-removal";
 import { CALENDAR_CHANNELS, CALENDAR_OBJECTS } from "./lib/state-publisher";
 import * as mainModule from "./main";
 
@@ -235,7 +234,7 @@ describe("the start moves the tree before it publishes", () => {
     expect(stub.termination?.exitCode ?? 0).toBe(0);
   });
 
-  it("a deleted calendar: the run waits for the line that names a recorded datapoint the user keeps", async () => {
+  it("a deleted calendar: the run names a recorded datapoint the user keeps before it stops", async () => {
     const stub = new mainModule.PublicHolidaysAdapter() as unknown as FakeAdapter;
     for (const [id, common] of Object.entries({
       [`system.adapter.${NS}`]: { mode: "schedule", schedule: "0 0 * * *" },
@@ -247,11 +246,7 @@ describe("the start moves the tree before it publishes", () => {
     stub.config = { ...settings({ uid: "c1", id: "cal" }), deleteRecordedStates: false };
     stub.objects.set(`${NS}.gone`, { type: "folder", common: { name: "Gone" }, native: { uid: "c9" } });
     seedCalendar(stub, "gone");
-    const run = stub.emit("ready");
-    await vi.waitFor(() => expect(stub.timers.some(t => t.ms > REPORT_MS)).toBe(true));
-    expect(stub.stops).toHaveLength(0);
-    stub.runTimers();
-    await run;
+    await stub.emit("ready");
     expect(stub.stops).toHaveLength(1);
     expect(ownIds(stub).filter(id => id.startsWith("gone"))).toEqual(["gone", "gone.today", "gone.today.isHoliday"]);
     expect(infos(stub)).toContain(
@@ -672,4 +667,89 @@ describe("a move that cannot be completed stays open and loses nothing", () => {
       }
     },
   );
+});
+
+describe("a stop of the instance", () => {
+  /** Every call of the adapter that writes into a database. */
+  const WRITES = [
+    "extendObject",
+    "extendForeignObjectAsync",
+    "setForeignObject",
+    "delObjectAsync",
+    "delForeignObjectAsync",
+    "setState",
+    "setForeignStateAsync",
+    "delStateAsync",
+  ] as const;
+
+  /**
+   * A first start on the tree of 0.20.x beside the folder of a deleted calendar, stopped when it begins a write; every
+   * write reaches the database a turn of the event loop later.
+   *
+   * @param at which write the stop comes at, 0 for none
+   * @returns the adapter, how many writes the run made, and how many had landed when the stop reported done
+   */
+  async function stopAt(at: number): Promise<{ stub: FakeAdapter; writes: number; atEnd: number }> {
+    let begun = 0;
+    let landed = 0;
+    let atEnd = -1;
+    const stub = await start(s => {
+      s.config = {
+        calendars: [{ uid: "c1", id: "de-by-public", name: "Test", nameAuto: false, country: "DE", typePublic: true }],
+        deleteRecordedStates: true,
+        deleteRecordedHistory: false,
+      };
+      seedCalendar(s, "");
+      s.objects.set(`${NS}.gone`, { type: "folder", common: { name: "Gone" }, native: { uid: "c9" } });
+      for (const name of WRITES) {
+        const write = (s[name] as (...args: unknown[]) => Promise<unknown>).bind(s);
+        Object.assign(s, {
+          [name]: async (...args: unknown[]) => {
+            if (++begun === at) {
+              void s.stop();
+            }
+            await new Promise(resolve => setImmediate(resolve));
+            const result = await write(...args);
+            landed++;
+            return result;
+          },
+        });
+      }
+      const terminate = s.terminate.bind(s);
+      Object.assign(s, {
+        terminate: (reason: string, code: number) => {
+          atEnd = landed;
+          return terminate(reason, code);
+        },
+      });
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    return { stub, writes: landed, atEnd };
+  }
+
+  it("in the middle of a run it reports done after the last write, wherever it comes", async () => {
+    const { writes } = await stopAt(0);
+    expect(writes).toBeGreaterThan(20);
+    for (let at = 1; at <= writes; at++) {
+      const stopped = await stopAt(at);
+      expect({ at, atEnd: stopped.atEnd }).toEqual({ at, atEnd: stopped.writes });
+      expect(stopped.stub.lines.filter(l => l.level === "warn" || l.level === "error")).toEqual([]);
+    }
+  });
+
+  it("the run's own stop ends the instance without waiting for the stop timeout", async () => {
+    const { stub } = await stopAt(0);
+    expect(stub.stops).toHaveLength(1);
+    expect(stub.termination).toBeDefined();
+    // the timers never fired: the end came from the callback
+    expect(stub.timers.some(t => t.fired)).toBe(false);
+  });
+
+  it("after a run it reports done, too", async () => {
+    const stub = await start(s => {
+      s.config = settings({ uid: "c1", id: "aa" });
+      Object.assign(s, { stop: () => Promise.resolve() });
+    });
+    await new Promise<void>(resolve => void stub.emit("unload", resolve));
+  });
 });

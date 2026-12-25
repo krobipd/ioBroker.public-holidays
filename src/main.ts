@@ -31,7 +31,7 @@ import {
   treeCalendars,
 } from "./lib/holiday-shared";
 import { migrateNativeKeys, type NativeKeyMigration } from "./lib/native-key-migration";
-import { REPORT_MS } from "./lib/object-removal";
+import { reportRemovals } from "./lib/object-removal";
 import {
   calendarSummaryLine,
   DAMAGED_LIST_TEXT,
@@ -67,11 +67,13 @@ const MIGRATIONS: NativeKeyMigration[] = [{ drop: "excludePublic" }, { drop: "ho
 export class PublicHolidaysAdapter extends utils.Adapter {
   /** Set once the instance is stopping (onUnload began): a stop during the start is no start failure. */
   private stopping = false;
+  /** The run, from `ready` on: a stop that comes meanwhile reports done only after its last write. */
+  private running: Promise<void> | null = null;
 
   /** @param options the adapter options js-controller passes in */
   public constructor(options: Partial<utils.AdapterOptions> = {}) {
     super({ ...options, name: "public-holidays" });
-    this.on("ready", this.onReady.bind(this));
+    this.on("ready", this.ready.bind(this));
     this.on("unload", this.onUnload.bind(this));
   }
 
@@ -154,6 +156,12 @@ export class PublicHolidaysAdapter extends utils.Adapter {
       this.log.debug(`Could not check the instance object ${id}: ${errLine(err)}`);
       return false;
     }
+  }
+
+  /** @returns the run, kept for a stop that comes while it writes */
+  private ready(): Promise<void> {
+    this.running = this.onReady();
+    return this.running;
   }
 
   private async onReady(): Promise<void> {
@@ -265,12 +273,9 @@ export class PublicHolidaysAdapter extends utils.Adapter {
         this.log.info(calendarSummaryLine(results, sysConfig.dateFormat));
       }
 
-      // A removed folder may have kept a recorded datapoint (the user's deletion options); the fleet
-      // removal names it in one line once no removal came for REPORT_MS — written on a timer the stop
-      // would clear, so the run waits for it.
-      if (changes.removed.length > 0) {
-        await this.delay(REPORT_MS + 100);
-      }
+      // A removed folder may have kept a recorded datapoint (the user's deletion options): the fleet
+      // removal names it on a timer, which the stop would clear — so it is written now.
+      reportRemovals(this);
       void this.stop?.();
     } catch (err: unknown) {
       // The Sentry plugin only hooks uncaught exceptions — a caught error has to be handed over
@@ -381,18 +386,22 @@ export class PublicHolidaysAdapter extends utils.Adapter {
   }
 
   /**
-   * Only the stop marker and the callback: this adapter holds no connection, no timer and no
-   * device marker — it computes, publishes and stops itself. There is nothing that would have to
-   * be written on the way out, so nothing has to be awaited before reporting done. The marker
-   * tells a start that fails because the instance closes from a start failure (failStart). What
-   * DID matter is that `onUnload` runs at all, which is why the manifest no longer declares
-   * `supportedMessages.stopInstance` (see {@link repairInstanceObject}).
+   * The stop marker, then the callback — after the last write of a run that is still going: what is
+   * written after the callback never reaches the database, and a moved calendar would be left with
+   * half its values. Nothing else has to be closed: this adapter holds no connection and no device
+   * marker, and its own stop comes at the end of the run. The marker tells a start that fails because
+   * the instance closes from a start failure (failStart). `onUnload` runs at all only because the
+   * manifest no longer declares `supportedMessages.stopInstance` (see {@link repairInstanceObject}).
    *
    * @param callback js-controller's "shutdown finished" signal
    */
   private onUnload(callback: () => void): void {
     this.stopping = true;
-    callback();
+    if (!this.running) {
+      callback();
+      return;
+    }
+    void this.running.catch(() => undefined).finally(callback);
   }
 }
 
