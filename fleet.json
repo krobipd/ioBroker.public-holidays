@@ -27,5 +27,26 @@
       }
     ],
     "noCommands": "Every datapoint of a calendar is read-only (write false): the adapter computes holidays offline and switches nothing"
+  },
+  "suites": {
+    "_comment": "What the fleet suites in test/fleet-suites.js need to know (B02 audit_inventory_runs_fleet_suites). public-holidays has no counterpart (sealed register P-05, counterpart.none): it computes offline from date-holidays.",
+    "connectionTest": {
+      "none": "The settings page has no connection test (no sendTo field, no device manager): the adapter connects to nothing (sealed P-05)."
+    },
+    "groupSwitches": {
+      "none": "No setting adds or removes a group of datapoints: every calendar folder always holds all its datapoints (sealed P-02)."
+    },
+    "rename": {
+      "none": "The adapter has no devices: its folders are the calendars of its own settings, named in the settings."
+    },
+    "rejectLogin": {
+      "none": "The adapter logs in nowhere: it holds no account, no credentials and no counterpart (sealed P-05)."
+    },
+    "dropDevice": {
+      "none": "No counterpart (sealed P-05): a calendar is computed offline from date-holidays and cannot drop off."
+    },
+    "invalidSettings": {
+      "calendars": "not a list"
+    }
   }
 }

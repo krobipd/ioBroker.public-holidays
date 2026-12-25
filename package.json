@@ -69,7 +69,7 @@
     "build:admin": "node tasks",
     "update:date-holidays": "node scripts/check-date-holidays.mjs",
     "watch": "build-adapter ts --watch",
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && tsc --noEmit -p test/tsconfig.json",
     "test:ts": "vitest run",
     "test:unit": "vitest run",
     "test:package": "mocha test/package --exit",

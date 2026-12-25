@@ -1,173 +1,34 @@
 /* global describe, it, before, after */
 "use strict";
-// Generates the adapter's complete object inventory from fixtures and proves that
-// an update reaches every object of an existing installation.
-//
-// Suite 1 "object inventory": start the adapter in the throwaway js-controller,
-//   drive it with fixtures covering EVERY device type the adapter supports
-//   (feedFixtures), then dump every <adapter>.0.* object to
-//   test/objects.inventory.json in the ioBroker object-structure bot's format.
-// Suite 2 "upgrade from the previous release" (only when INVENTORY_PREVIOUS is
-//   set — pre-release.py exports the last tag's inventory): seed the previous
-//   objects BEFORE start, start, feed, then assert that every object carries the
-//   current common (every field) and object type, and that removed objects are gone.
-const fs = require("node:fs");
+// test/inventory.js — the adapter's part of the object inventory (round 203, R203-1). The fixed part — every helper,
+// every suite, the root hook — is the fleet master test/inventory-core.js, byte-identical in every adapter; this file
+// holds only what the adapter knows: the places below, each with its contract, and suites of its own. It calls the
+// fixed part once, at its end. Suites of its own go into `suites(suite)` of that call, with `suiteState`/`restoreState`
+// for the bindings they write outside a suite (the D06 contract); a helper of the fixed part is read by name —
+// `const { NS, dumpObjects } = require("./inventory-core.js");`.
+const inventory = require("./inventory-core.js");
+// Round 165: every wait of this file through the master's one helper — each is its own line in the D06 protocol
+const { waitWindow } = require("./fleet-suites.js");
+// Round 165: the hook waitForAdapterWork through the master's measurement — every call is one "work-wait" line of the
+// D06 protocol with its seconds
+const { workWaitOf } = require("./fleet-suites.js");
 const path = require("node:path");
-const assert = require("node:assert");
-const { tests } = require("@iobroker/testing");
-
-const ADAPTER_DIR = path.join(__dirname, "..");
-const ADAPTER = require(path.join(ADAPTER_DIR, "io-package.json")).common.name;
-const NS = `${ADAPTER}.0.`;
-// An object is written at most three times in one start: created, its name refreshed, enriched once after
-// discovery. More is churn — every write goes to the database and to every subscriber (round 60, measured
-// 2026-09-28 over the fleet: 1-3 everywhere, 251 for an object whose stored key flipped on every resync).
-const MAX_OBJECT_WRITES = 3;
-const INVENTORY = path.join(__dirname, "objects.inventory.json");
-// Value dumps for the readable-values judge (`iobroker-adapter-checks values`, gate D08 + CI job): the states
-// after the fixture run, and the objects once more from a run in a second system language. Generated, not
-// committed (.gitignore) — timestamps and counters would make a golden file drift on every run.
-const STATES_INVENTORY = path.join(__dirname, "states.inventory.json");
-const OBJECTS_SECOND_LANGUAGE = path.join(__dirname, "objects.inventory.de.json");
-const FIRST_LANGUAGE = "en";
-const SECOND_LANGUAGE = "de";
-const VOLATILE = ["ts", "from", "user", "acl"];
-// Key order carries no meaning in an ioBroker object: extendObject keeps the key order an existing
-// object already has, while adapter-core's I18n.getTranslatedObject builds its own — the same eleven
-// texts in another order are the same name. Arrays keep their order.
-const canonical = v =>
-  JSON.stringify(v, (_k, x) =>
-    x && typeof x === "object" && !Array.isArray(x)
-      ? Object.fromEntries(
-          Object.keys(x)
-            .sort()
-            .map(k => [k, x[k]]),
-        )
-      : x,
-  );
-// How long the upgrade suite keeps watching after its verdict: a write in that window means the wait ended before
-// the adapter did (round 61, measured 2026-09-29 over the fleet: none in 10 s at HEAD; parcelapp's old wait judged
-// 5 ms before the first of 187 writes).
-const SETTLE_MS = 10000;
-const INSTANCE_OBJECTS = new Set(
-  (require(path.join(ADAPTER_DIR, "io-package.json")).instanceObjects ?? []).map(o => `${NS}${o._id}`),
-);
-// Round 62: every adapter start loads test/resource-probe.js (fleet master) FIRST; at its exit it records what the
-// adapter or one of its libraries left open after onUnload, and the run fails on any of it (the after() at the end).
-const RESOURCE_PROBE = path.join(__dirname, "resource-probe.js");
-const RESOURCE_DIR = fs.mkdtempSync(path.join(require("node:os").tmpdir(), `${ADAPTER}-resources-`));
-// Round 62: the adapter's read-only states (`common.write: false`) — only the adapter writes them, so it compares them
-// in memory; a database read of one in the quiet window after the verdict is a finding, and so is a single read of one at
-// any time (Round 77) — the start fills the memory with one bulk getStatesAsync.
-const READ_ONLY = new Set();
-
-/**
- * The environment of every adapter start: the resource probe first, then the test hooks of this adapter.
- *
- * @param {...string} hooks absolute paths of `--require` hooks (fixture servers, DNS)
- */
-function adapterEnv(...hooks) {
-  return {
-    NODE_OPTIONS: [RESOURCE_PROBE, ...hooks].map(file => `--require ${file}`).join(" "),
-    RESOURCE_PROBE_DIR: RESOURCE_DIR,
-    RESOURCE_PROBE_NS: NS,
-  };
-}
-
-/**
- * Every object write of the adapter in this suite, and which of them changed nothing (round 61). An unchanged
- * rewrite still goes to the database and to every subscriber — the adapter writes only what differs. The FIRST
- * write of an `instanceObjects` entry is js-controller's own (`_createInstancesObjects` extends every entry before
- * `onReady`, 7.2.2) and not the adapter's choice. Called as the suite's first await, so the start is watched from
- * its first write; the known content comes from the database, a seed included.
- *
- * @param {import("@iobroker/testing").IntegrationTestHarness} harness
- */
-async function watchObjectWrites(harness) {
-  const watch = { writes: new Map(), peak: new Map(), unchanged: [], deleted: [], times: [], unchangedIndicators: [] };
-  const known = new Map();
-  const roles = new Map();
-  const states = new Map();
-  const content = obj => {
-    const { ts, from, user, ...rest } = obj;
-    return canonical(rest);
-  };
-  harness.on("objectChange", (id, obj) => {
-    if (!id.startsWith(NS)) {
-      return;
-    }
-    if (!obj) {
-      watch.deleted.push(id);
-      known.delete(id);
-      roles.delete(id);
-      return;
-    }
-    roles.set(id, obj.common?.role);
-    if (obj.type === "state" && obj.common?.write === false) {
-      READ_ONLY.add(id);
-    } else {
-      READ_ONLY.delete(id);
-    }
-    const now = content(obj);
-    if (obj.from === `system.adapter.${ADAPTER}.0`) {
-      const n = (watch.writes.get(id) ?? 0) + 1;
-      watch.writes.set(id, n);
-      watch.peak.set(id, Math.max(watch.peak.get(id) ?? 0, n));
-      watch.times.push([id, Date.now()]);
-      if (known.get(id) === now && !(n === 1 && INSTANCE_OBJECTS.has(id))) {
-        watch.unchanged.push(id);
-      }
-    }
-    known.set(id, now);
-  });
-  // Round 62: an indicator state (`indicator.*`) is written only on a change (read-only: compared in memory,
-  // writable: setStateChangedAsync) — a write that changes nothing is a finding. Compared is what js-controller
-  // 7.2.2 compares in setStateChangedAsync: val strictly, ack, q, c; an object value always counts as changed.
-  harness.on("stateChange", (id, state) => {
-    if (!id.startsWith(NS) || !state || state.from !== `system.adapter.${ADAPTER}.0`) {
-      return;
-    }
-    const now =
-      state.val !== null && typeof state.val === "object" ? null : canonical([state.val, state.ack, state.q, state.c]);
-    if (now !== null && states.get(id) === now && String(roles.get(id)).startsWith("indicator")) {
-      watch.unchangedIndicators.push(id);
-    }
-    states.set(id, now);
-  });
-  // Round 64: a restart the harness plays (playControllerRestarts) is a new start — the per-start counts begin again,
-  // the known object content stays (it is the database's).
-  watch.newStart = () => {
-    watch.writes.clear();
-    states.clear();
-  };
-  const list = await harness.objects.getObjectListAsync({ startkey: NS, endkey: `${NS}香` });
-  for (const row of list.rows) {
-    if (row.value) {
-      known.set(row.id, content(row.value));
-      roles.set(row.id, row.value.common?.role);
-      if (row.value.type === "state" && row.value.common?.write === false) {
-        READ_ONLY.add(row.id);
-      }
-    }
-  }
-  return watch;
-}
+// R203-3: what the adapter's code reads of the fixed part
+const { NS } = require("./inventory-core.js");
 
 /** The folder the fixture's calendar publishes under — the standard id of DE/BY, public holidays. */
 const CALENDAR_ID = "de-by-public";
+
+/** The five channels every calendar folder holds. */
+const CALENDAR_CHANNELS = ["today", "yesterday", "tomorrow", "dayAfterTomorrow", "next"];
 
 /**
  * The twelve states every calendar folder holds, relative to the folder. Written out here: the build's
  * table cannot be required — it loads adapter-core, which ends a process that has no js-controller.
  */
-const CALENDAR_STATES = ["today", "yesterday", "tomorrow", "dayAfterTomorrow", "next"].flatMap(ch =>
+const CALENDAR_STATES = CALENDAR_CHANNELS.flatMap(ch =>
   (ch === "next" ? ["name", "isHoliday", "date", "daysUntil"] : ["name", "isHoliday"]).map(field => `${ch}.${field}`),
 );
-
-/** The states of the fixture's calendar — every run publishes each of them. */
-function stateIds() {
-  return CALENDAR_STATES.map(rel => `${NS}${CALENDAR_ID}.${rel}`);
-}
 
 /**
  * Adapter-specific: make the adapter create every object it can create.
@@ -179,6 +40,17 @@ function stateIds() {
  */
 async function feedFixtures(harness) {
   await waitForAdapterWork(harness);
+}
+
+/**
+ * Adapter-specific: every object id the fixtures produce — the folder of the fixture's one calendar, its five
+ * channels and its twelve states.
+ *
+ * @returns {string[]} the ids
+ */
+function expectedObjectIds() {
+  const folder = `${NS}${CALENDAR_ID}`;
+  return [folder, ...CALENDAR_CHANNELS.map(ch => `${folder}.${ch}`), ...CALENDAR_STATES.map(rel => `${folder}.${rel}`)];
 }
 
 /**
@@ -217,33 +89,32 @@ async function feedFixtures(harness) {
  *
  * @param {import("@iobroker/testing").IntegrationTestHarness} harness
  */
-async function waitForAdapterWork(harness) {
+const waitForAdapterWork = workWaitOf(async function (harness) {
   // Adapter-specific id set: all twelve states of the fixture's calendar — publishCalendarStates writes
-  // every one of them on every run, `next.daysUntil` last. Existence alone is not enough here: the harness's own start test runs the
-  // adapter WITHOUT a country first, which publishes the empty result into the same states database
+  // every one of them on every run, `next.daysUntil` last. Existence alone is not enough here: the harness's own start
+  // test runs the adapter WITHOUT a country first, which publishes the empty result into the same states database
   // (measured 2026-09-25 — the dump ran before this run had published anything). With the fixture's
   // DE/BY a next holiday always exists, so `next.daysUntil > 0` is the one value only a completed run
   // with a country writes.
-  const wanted = stateIds();
+  const wanted = expectedObjectIds().filter(id => CALENDAR_STATES.some(rel => id === `${NS}${CALENDAR_ID}.${rel}`));
   const last = `${NS}${CALENDAR_ID}.next.daysUntil`;
-  const deadline = Date.now() + 60000;
-  for (;;) {
-    const missing = [];
+  let missing = [];
+  const written = async () => {
+    missing = [];
     for (const id of wanted) {
       const state = await harness.states.getState(id);
       if (!state || state.val === undefined || (id === last && !(Number(state.val) > 0))) {
         missing.push(id);
       }
     }
-    if (missing.length === 0) return;
-    if (Date.now() > deadline) {
-      throw new Error(
-        `no completed cycle — ${missing.length} id(s) without a value, e.g. ${missing.slice(0, 5).join(", ")}`,
-      );
-    }
-    await new Promise(resolve => setTimeout(resolve, 250));
+    return missing.length === 0;
+  };
+  if (!(await waitWindow("a completed cycle", 60000, written, 250))) {
+    throw new Error(
+      `no completed cycle — ${missing.length} id(s) without a value, e.g. ${missing.slice(0, 5).join(", ")}`,
+    );
   }
-}
+});
 
 /**
  * Adapter-specific config the fixtures need: one calendar with a country — without one the adapter
@@ -275,220 +146,152 @@ const FIXTURE_NATIVE = {
 };
 
 /**
+ * Round 113 (krobi 2026-10-14 11:28, every copy improvised its own hook names before): adapter-specific — the `--require`
+ * hooks that route the adapter to its fixtures inside its own process (a host, a device address or `fetch` sent to the
+ * fixture; a DNS answer), each `path.join(__dirname, "<file>")`. adapterEnv puts them into EVERY start; no suite names
+ * a hook of its own. Empty where the adapter reaches its fixtures through its settings alone.
+ */
+const FIXTURE_HOOKS = [path.join(__dirname, "fixed-clock-hook.cjs")];
+
+/**
+ * Round 123 (homeconnect 2026-10-15: the fetch hook widened the request budget in every start, so the limit suites judged
+ * a limiter that was switched off): adapter-specific — the `--require` hooks that change only the adapter's own pace (a
+ * budget widened so a thousand fixture calls take seconds, not twenty minutes), each `path.join(__dirname, "<file>")`.
+ * adapterEnv drops them from the installations the limit tests judge (countThisInstallation); the limit tests then judge
+ * only those. B02 (`audit_inventory_fixture_slots`) holds here every fixture hook that names `api-limits.json` or patches
+ * module loading; since round 140 the adapter reads its pace from the declaration alone, never from an environment variable.
+ */
+const PACING_HOOKS = [];
+
+/**
+ * Round 113: adapter-specific — the instance's native for one start: FIXTURE_NATIVE, or what this run computes (fixture
+ * servers on ports chosen now, a device table built from them), plus what a suite asks for in `extra` (the chosen
+ * address, an adapter's own knob). Every suite sets its native through this, nothing else.
+ *
+ * @param {Record<string, unknown>} [extra] what this suite sets on top
+ * @returns {Promise<Record<string, unknown>>} the native for resetInstanceNative
+ */
+async function fixtureNative(extra = {}) {
+  return { ...FIXTURE_NATIVE, ...extra };
+}
+
+/**
+ * Round 189 (R189-33): adapter-specific like fixtureNative — the native the PREVIOUS release stored for the fixture
+ * setup, in the form that release wrote it (its keys and value types: a key this release renames under its old name,
+ * a key this release adds left out), so the upgrade suite starts on the settings of an existing installation and this
+ * release's settings move (`migrateNativeKeys`, master native-key-migration.ts) runs on them. resetInstanceNative nulls
+ * every key it does not name. Where the release moves no setting it is the fixture native; where it moves one, B02
+ * (`audit_inventory_plays_the_host`) refuses that default.
+ *
+ * @returns {Promise<Record<string, unknown>>} the native for the upgrade suite's resetInstanceNative
+ */
+async function previousNative() {
+  // 0.20.0 kept the one calendar the whole instance was in ten keys of its own (its io-package.json native) — the
+  // fixture's calendar in that form; the takeover moves it into the first entry of the calendar list.
+  const {
+    country,
+    state,
+    region,
+    typePublic,
+    typeBank,
+    typeSchool,
+    typeOptional,
+    typeObservance,
+    excludeHolidays,
+    includeBridgeDays,
+  } = FIXTURE_NATIVE.calendars[0];
+  return {
+    country,
+    state,
+    region,
+    typePublic,
+    typeBank,
+    typeSchool,
+    typeOptional,
+    typeObservance,
+    excludeHolidays,
+    includeBridgeDays,
+  };
+}
+
+/**
  * Round 66 (reported by dl-manager): every datapoint of the previous release this release moves under a new id —
  * previous full id → current full id (adapter-specific like FIXTURE_NATIVE, may be computed). The recording is the
  * user's and goes on with the moved datapoint (krobi 2026-09-02); the upgrade suite checks that it arrived there.
+ * Round 189 (R189-32): a move runs through the fleet master src/lib/datapoint-move.ts (`moveDatapoints`, and
+ * `resumeMoves` in the start) — the upgrade suite checks the series under the old id, the value with its ack, ts, lc and
+ * q, and a move that stopped after its first new datapoint (seedPrevious).
  */
 const MOVES = Object.fromEntries(CALENDAR_STATES.map(rel => [`${NS}${rel}`, `${NS}${CALENDAR_ID}.${rel}`]));
 
-async function dumpObjects(harness) {
-  // The range starts at "<adapter>.0." — the instance root object itself is not part of the tree.
-  const list = await harness.objects.getObjectList({ startkey: NS, endkey: `${NS}香` });
-  const out = {};
-  for (const row of list.rows.sort((a, b) => a.id.localeCompare(b.id))) {
-    const obj = { ...row.value };
-    for (const key of VOLATILE) delete obj[key];
-    out[row.id] = obj;
-  }
-  return out;
-}
-
 /**
- * Set the throwaway controller's system language — what the adapter reads from `system.config`.
- *
- * @param {import("@iobroker/testing").IntegrationTestHarness} harness
- * @param {string} language an ioBroker language code
+ * Round 87: adapter-specific like FIXTURE_NATIVE — the states that show an outage of EVERY counterpart, each with the
+ * value it takes then (ids without the namespace, e.g. `{ "info.connection": false }` plus each device's reachability).
+ * The return is shown once each has its value from before the cut again. Keep the fixture's cycles short through
+ * FIXTURE_NATIVE: the outage holds for several of them. Round 96: these are the ONLY states whose value may change while
+ * the counterpart is gone — every state that shows the outage belongs here (each device's reachability, a rollup such as
+ * `devicesOnline`, a cloud flag); every other value stays as it was.
  */
-async function setSystemLanguage(harness, language) {
-  const config = await harness.objects.getObject("system.config");
-  config.common.language = language;
-  await harness.objects.setObject("system.config", config);
-}
+/** @type {Record<string, unknown>} */
+const OUTAGE_SHOWN = {};
 
 /**
- * Dump the value of every state of the instance: `{ "<id>": { val, ack } }`, sorted. The states client has no
- * `getKeysAsync` — `getKeys`/`getStates` (like `getObject`/`setObject`) return a promise without a callback.
- *
- * @param {import("@iobroker/testing").IntegrationTestHarness} harness
+ * Round 104: adapter-specific like FIXTURE_NATIVE — for an adapter with a diagnostics report, every value the fixtures
+ * give that is the user's own and must never stand in a report in plain text: the names a user gives (DB-05, krobi
+ * 2026-10-06 15:20: replace the input names a user sets, 17:21: the newer decision holds), account names, tokens and
+ * serial numbers (DB-04, krobi 2026-09-22 19:42: the report keeps the privacy it promises). Each value stands in a fixture
+ * file under test/ (B02 checks it), so the list cannot name something the run never sees.
  */
-async function dumpStates(harness) {
-  const keys = (await harness.states.getKeys(`${NS}*`)).sort();
-  const values = await harness.states.getStates(keys);
-  const out = {};
-  keys.forEach((key, i) => {
-    if (values[i]) out[key] = { val: values[i].val, ack: values[i].ack };
-  });
-  return out;
-}
+const REPORT_PERSONAL = [];
 
 /**
- * The throwaway js-controller keeps its instance object between runs, and changeAdapterConfig only
- * EXTENDS native — a key that an older version of this adapter wrote would survive and trigger the
- * start-up key migration and with it a host restart (played since round 64) in every suite. Null every key the
- * fixture does not know, then apply the fixture (null is the post-migration state of a renamed key).
- * changeAdapterConfig encrypts the `encryptedNative` keys, but merges with alcalzone-shared `extend` (round 66, reported
- * by dl-manager): a list goes element-wise into the one already there (the old tail stays, an empty list resets
- * nothing), and under a new key it becomes an object with numeric keys. Every key but an encrypted one goes in again
- * as a whole.
- *
- * @param {import("@iobroker/testing").IntegrationTestHarness} harness
- * @param {Record<string, unknown>} native the instance's native for this start (FIXTURE_NATIVE, or one computed per run)
+ * Round 104: adapter-specific like FIXTURE_NATIVE — the writable states (ids below the namespace) that are the adapter's
+ * own setting and never go to a counterpart, so `ack: true` right away is right for them. Every other writable state
+ * stays unconfirmed while no counterpart answers (krobi 2026-10-07 15:54: never `ack: true` unless the device confirmed).
+ * B02 checks each id is a writable state of the inventory.
  */
-async function resetInstanceNative(harness, native = FIXTURE_NATIVE) {
-  const id = `system.adapter.${ADAPTER}.0`;
-  const instance = await harness.objects.getObjectAsync(id);
-  const stale = {};
-  for (const key of Object.keys(instance?.native ?? {})) {
-    if (!Object.hasOwn(native, key)) stale[key] = null;
-  }
-  await harness.changeAdapterConfig(ADAPTER, { native: { ...stale, ...native } });
-  const written = await harness.objects.getObjectAsync(id);
-  for (const [key, value] of Object.entries(native)) {
-    if (!written.encryptedNative?.includes(key)) written.native[key] = value;
-  }
-  await harness.objects.setObjectAsync(id, written);
-}
+const LOCAL_STATES = [];
 
 /**
- * Round 71 (reported by dl-manager): @iobroker/testing clears only the database and the log directory before a suite;
- * the instance's data folder (`utils.getAbsoluteInstanceDataDir`, `iobroker-data/<adapter>.0` under the test directory)
- * survives every suite and every run. A file the fresh-install suite wrote was still there when the upgrade suite
- * started, and hid the move of the seeded previous objects into that file — the suite stayed green without the move
- * ever running. A fresh installation has no data folder, so each suite starts without one; the second start of
- * `playControllerRestarts` keeps it, as a real host does.
+ * Round 107 (krobi 2026-10-08 09:31, an exception to the fleet rule for one adapter: "in this particular case a small
+ * exception"): adapter-specific like LOCAL_STATES — the writable states (ids below the namespace, `*` for one
+ * segment) whose protocol has no answer from the device at all, so a command that went out without waiting for an answer
+ * may be confirmed. Only what krobi granted: B02 checks every pattern against `commandConfirmation.sendOnly.states` in the
+ * adapter's decision register (gate A14) and that it matches a writable state of the inventory; without that grant the
+ * list stays empty.
+ */
+const SEND_CONFIRMED = [];
+
+/**
+ * Round 87 (krobi 2026-10-03 00:04: "KEIN adapter jemals darf info schreiben"): adapter-specific like feedFixtures —
+ * make the adapter meet a device, account or entry whose name is `info`, and wherever the adapter builds an id from
+ * something a device or service reports (a model, a type, a host), one that reports `info` there; the same way
+ * feedFixtures feeds, and wait until the adapter has handled it. The suite "a name that is the adapter's own" then
+ * checks that `info` and everything below it are still the adapter's own objects. Required wherever the manifest declares
+ * an `info` object.
  *
  * @param {import("@iobroker/testing").IntegrationTestHarness} harness
  */
-function clearInstanceData(harness) {
-  if (typeof harness.testDir !== "string") {
-    throw new Error("the harness no longer carries testDir — clearInstanceData cannot find the instance data folder");
-  }
-  fs.rmSync(path.join(harness.testDir, "iobroker-data", `${ADAPTER}.0`), { recursive: true, force: true });
-}
+async function feedReservedNames(harness) {}
 
 /**
- * js-controller 7.2.2 restarts an instance on EVERY change of its instance object while it runs (controller main.ts,
- * objects `change` handler: `stopInstance`, then `startInstance` after `stopTimeout` + 2.5 s) — whoever wrote it, the
- * adapter's own settings migration or device table included. The harness has no host; this plays it (round 64): the
- * adapter's first own write while it runs stops it and starts it once more with the same hooks, so what the adapter did
- * after that write in the same start is cut off here as it is on a real host. An own write after that restart is a
- * finding: on a host the instance would restart again, for good. Only the adapter's own writes count (round 66): the
- * suite's resetInstanceNative writes before the start, but on a slow runner its event arrived after the start and
- * stopped a start midway. Each step has a deadline: a harness call that never settles is logged the moment it misses it,
- * and fails the suite in its own words where `await restarts.done` is the open wait (the upgrade suite's order).
+ * Round 173: adapter-specific like FIXTURE_NATIVE — the native fields the adapter stores encrypted with its installation's
+ * secret (encrypt(); a test writes that form with harness.encryptValue()). Their cipher differs from controller to controller; dumpObjects writes
+ * ENCRYPTED_MARKER in their place (maskEncrypted). Empty where the adapter encrypts nothing. What goes into a file in
+ * the instance data folder instead says CLAUDE_PATTERNS.md, section native „Wohin“.
  *
- * @param {import("@iobroker/testing").IntegrationTestHarness} harness
- * @param {object | null} watch the suite's write watcher (watchObjectWrites), null in a suite without one
- * @param {...string} hooks the test hooks the suite starts the adapter with (as for adapterEnv)
+ * @type {string[]}
  */
-function playControllerRestarts(harness, watch, ...hooks) {
-  const restarts = { count: 0, again: [], done: Promise.resolve() };
-  harness.on("objectChange", (id, obj) => {
-    if (
-      id !== `system.adapter.${ADAPTER}.0` ||
-      obj?.from !== `system.adapter.${ADAPTER}.0` ||
-      !harness.isAdapterRunning()
-    ) {
-      return;
-    }
-    if (restarts.count > 0) {
-      restarts.again.push(Date.now());
-      return;
-    }
-    restarts.count++;
-    restarts.done = (async () => {
-      await withinDeadline(
-        harness.stopAdapter(),
-        STOP_DEADLINE_MS,
-        "the adapter did not stop after it changed its instance object",
-      );
-      watch?.newStart();
-      // What the host does when the process exits: `alive` false (a start that still sees it true ends with
-      // ADAPTER_ALREADY_RUNNING, exit code 7), then the start after stopTimeout + 2.5 s.
-      await harness.states.setState(`system.adapter.${ADAPTER}.0.alive`, {
-        val: false,
-        ack: true,
-        from: "system.host.testing",
-      });
-      await new Promise(resolve => setTimeout(resolve, RESTART_DELAY_MS));
-      // @iobroker/testing refuses a second start of one harness ("already been used"); the host starts the same
-      // instance again — reset the exit marker, and fail loudly should the harness no longer keep it there.
-      harness._adapterExit = undefined;
-      assert.ok(
-        !harness.didAdapterStop(),
-        "@iobroker/testing changed its exit marker — the restart play needs a new form",
-      );
-      await withinDeadline(
-        harness.startAdapterAndWait(false, adapterEnv(...hooks)),
-        START_DEADLINE_MS,
-        "the adapter did not come back after the restart",
-      );
-    })();
-    // Awaited by the suite later — a wait before that (feedFixtures) fails first on an adapter that hangs in its stop,
-    // so a missed deadline is logged the moment it happens (and never counts as an unhandled rejection).
-    restarts.done.catch(err => console.error(`restart play failed: ${err.message}`));
-  });
-  return restarts;
-}
-
-/**
- * Round 66: the promise's value, or an error naming what hung once the deadline has passed.
- *
- * @param {Promise<unknown> | undefined} promise the harness call
- * @param {number} ms the deadline
- * @param {string} what what did not happen, in the failure message
- */
-async function withinDeadline(promise, ms, what) {
-  let timer;
-  const expired = new Promise((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`${what} (deadline ${ms} ms)`)), ms);
-  });
-  try {
-    return await Promise.race([promise, expired]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** Round 64: the host's wait before it starts a stopped instance again (controller main.ts, `stopTimeout || 500` + 2.5 s). */
-const RESTART_DELAY_MS = (require(path.join(ADAPTER_DIR, "io-package.json")).common.stopTimeout || 500) + 2500;
-/**
- * Round 66: the restart's deadlines — stopTimeout, the 500 ms the adapter gives pending writes, and the exit; then a start
- * as the harness waits for it (`alive` true). Both together stay far below the suites' before() timeout.
- */
-const STOP_DEADLINE_MS = RESTART_DELAY_MS + 2500;
-const START_DEADLINE_MS = 30000;
-/** Round 64: the recording marker every seeded state carries in `common.custom`, naming the id it was seeded under. */
-const RECORDING = "inventory-recording.0";
-
-/**
- * Seed the previous release's objects before the start. Every state carries a recording marker (round 64): what hangs
- * on a datapoint is the user's — it goes on with the SAME datapoint (its id, or the one id a move gives it), never onto
- * a new datapoint, and never decides what the adapter creates, keeps or deletes (that shows up as a leftover or a
- * missing object against the committed inventory).
- *
- * @param {import("@iobroker/testing").IntegrationTestHarness} harness
- * @param {Record<string, ioBroker.Object>} previous the previous release's inventory
- */
-async function seedPrevious(harness, previous) {
-  for (const [id, obj] of Object.entries(previous)) {
-    const common =
-      obj.type === "state"
-        ? { ...obj.common, custom: { ...obj.common?.custom, [RECORDING]: { enabled: true, origin: id } } }
-        : obj.common;
-    await harness.objects.setObjectAsync(id, { ...obj, common });
-  }
-}
-
-/** Round 67: the text a dump puts where the adapter stored a secret encrypted with its installation's secret. */
-const ENCRYPTED_MARKER = "<encrypted with the installation secret>";
+const ENCRYPTED_NATIVE = [];
 
 /**
  * Round 67 (reported by dl-manager): adapter-specific like feedFixtures. The previous release's dump carries
  * ENCRYPTED_MARKER wherever the adapter stored a secret encrypted with its installation's secret — no other controller
  * can read that cipher. Put a working secret back into every such seeded object, the fixture's value in the form the
- * adapter stores it (encrypted like the adapter does, e.g. with encryptPassword), so the upgrade starts on objects the
- * adapter can use. Empty where the dump masks nothing.
+ * adapter stores it (encrypted like the adapter does, e.g. with harness.encryptValue()), so the upgrade starts on objects the
+ * adapter can use. The same holds for whatever else the dump flattened in a seeded object (an id or a value it
+ * replaced by a stable stand-in): put back the form the PREVIOUS release wrote — never the form this version migrates
+ * to, that step is what the upgrade proves. Empty where the dump masks and flattens nothing.
  *
  * @param {import("@iobroker/testing").IntegrationTestHarness} harness
  */
@@ -509,307 +312,35 @@ async function restoreMaskedSecrets(harness) {}
 async function seedInstanceData(harness, previous) {}
 
 /**
- * Round 67: the objects of the namespace that still carry ENCRYPTED_MARKER — read raw from the database, never through
- * dumpObjects (an adapter's dump masks again). Checked right after the restore, before the start: later the adapter may
- * have rewritten or deleted the object, and a clean result would prove nothing about the seeded one.
+ * Round 171 (reported by yamaha): adapter-specific like feedFixtures. Since round 170 a configured installation holds
+ * its devices as own objects, not in the instance native (CLAUDE_PATTERNS.md § native „Wohin“) — the fixture native
+ * alone starts an adapter without devices, or on the migration path of an older release. Write here the objects the
+ * fixture setup holds before its first start (the device objects in the form this release stores them, e.g. with
+ * harness.objects.setObjectAsync), so every fresh suite starts where a configured installation stands. Called right
+ * after resetInstanceNative before every fresh start — never in the upgrade suite (seedPrevious lays its state) and
+ * never on a running installation. Empty where the adapter's configuration is its native.
  *
  * @param {import("@iobroker/testing").IntegrationTestHarness} harness
  */
-async function maskedSecretsLeft(harness) {
-  const list = await harness.objects.getObjectList({ startkey: NS, endkey: `${NS}香` });
-  return list.rows.filter(row => JSON.stringify(row.value).includes(ENCRYPTED_MARKER)).map(row => row.id);
-}
+async function seedInstanceObjects(harness) {}
 
-tests.integration(ADAPTER_DIR, {
-  controllerVersion: "stable",
-  defineAdditionalTests({ suite }) {
-    suite("object inventory", getHarness => {
-      let harness;
-      let watch;
-      let restarts;
-      before(async function () {
-        this.timeout(120000);
-        harness = getHarness();
-        clearInstanceData(harness);
-        watch = await watchObjectWrites(harness);
-        await resetInstanceNative(harness);
-        await setSystemLanguage(harness, FIRST_LANGUAGE);
-        restarts = playControllerRestarts(harness, watch);
-        await harness.startAdapterAndWait(false, adapterEnv());
-        await feedFixtures(harness);
-        await restarts.done;
-        await waitForAdapterWork(harness);
-      });
-
-      it("writes test/objects.inventory.json", async function () {
-        this.timeout(30000);
-        const objects = await dumpObjects(harness);
-        assert.ok(Object.keys(objects).length > 0, "no objects created — fixtures did not reach the adapter");
-        fs.writeFileSync(INVENTORY, `${JSON.stringify(objects, null, 2)}\n`);
-      });
-
-      it("writes test/states.inventory.json", async function () {
-        this.timeout(30000);
-        const states = await dumpStates(harness);
-        assert.ok(Object.keys(states).length > 0, "no states written — fixtures did not reach the adapter");
-        fs.writeFileSync(STATES_INVENTORY, `${JSON.stringify(states, null, 2)}\n`);
-      });
-
-      it("writes no object more than MAX_OBJECT_WRITES times", function () {
-        const churn = [...watch.peak].filter(([, n]) => n > MAX_OBJECT_WRITES).map(([id, n]) => `${id} ×${n}`);
-        assert.deepStrictEqual(churn, [], `objects written more than ${MAX_OBJECT_WRITES} times in one start`);
-      });
-
-      it("rewrites no object unchanged", function () {
-        const idle = [...new Set(watch.unchanged)];
-        assert.deepStrictEqual(idle, [], `objects written without a change:\n${idle.join("\n")}`);
-      });
-
-      it("rewrites no indicator state unchanged", function () {
-        const idle = [...new Set(watch.unchangedIndicators)];
-        assert.deepStrictEqual(idle, [], `indicator states written without a change:\n${idle.join("\n")}`);
-      });
-
-      it("restarts at most once for its own instance object", function () {
-        assert.deepStrictEqual(restarts.again, [], "the instance object changed again after the restart it caused");
-      });
-    });
-
-    // The same run once more in a second system language: a label that stays the same in both was never
-    // translated. A suite of its own — the harness starts an adapter only once per suite (a second
-    // startAdapterAndWait in the same suite never resolves), and every suite gets a fresh database.
-    suite("second system language", getHarness => {
-      let harness;
-      let restarts;
-      before(async function () {
-        this.timeout(120000);
-        harness = getHarness();
-        clearInstanceData(harness);
-        await resetInstanceNative(harness);
-        await setSystemLanguage(harness, SECOND_LANGUAGE);
-        restarts = playControllerRestarts(harness, null);
-        await harness.startAdapterAndWait(false, adapterEnv());
-        await feedFixtures(harness);
-        await restarts.done;
-        await waitForAdapterWork(harness);
-      });
-
-      it("restarts at most once for its own instance object", function () {
-        assert.deepStrictEqual(restarts.again, [], "the instance object changed again after the restart it caused");
-      });
-
-      it("writes test/objects.inventory.de.json", async function () {
-        this.timeout(30000);
-        const objects = await dumpObjects(harness);
-        assert.ok(Object.keys(objects).length > 0, "no objects created — fixtures did not reach the adapter");
-        fs.writeFileSync(OBJECTS_SECOND_LANGUAGE, `${JSON.stringify(objects, null, 2)}\n`);
-      });
-    });
-
-    const previousFile = process.env.INVENTORY_PREVIOUS;
-    if (previousFile && fs.existsSync(previousFile)) {
-      suite("upgrade from the previous release", getHarness => {
-        let harness;
-        let watch;
-        let restarts;
-        let verdictAt;
-        let maskedLeft;
-        const previous = JSON.parse(fs.readFileSync(previousFile, "utf8"));
-        before(async function () {
-          this.timeout(120000);
-          harness = getHarness();
-          clearInstanceData(harness);
-          watch = await watchObjectWrites(harness);
-          // The harness registers its own before() (fresh DB) ahead of this one,
-          // so the seed survives and the adapter starts on top of the OLD objects.
-          await seedPrevious(harness, previous);
-          await seedInstanceData(harness, previous);
-          await restoreMaskedSecrets(harness);
-          maskedLeft = await maskedSecretsLeft(harness);
-          await resetInstanceNative(harness);
-          // The inventory was written in FIRST_LANGUAGE: labels an adapter localises itself (`states`)
-          // only compare in the same language.
-          await setSystemLanguage(harness, FIRST_LANGUAGE);
-          restarts = playControllerRestarts(harness, watch);
-          await harness.startAdapterAndWait(false, adapterEnv());
-          await feedFixtures(harness);
-          // On the seeded set feedFixtures may return at once, or wait for a state this run writes
-          // itself; waitForAdapterWork adds the adapter's last start step either way.
-          await waitForAdapterWork(harness);
-          // A migration that wrote the instance object restarts the instance (round 64) — the verdict
-          // comes after the second start has done its work.
-          await restarts.done;
-          await waitForAdapterWork(harness);
-          verdictAt = Date.now();
-          fs.writeFileSync(
-            path.join(RESOURCE_DIR, "window.json"),
-            JSON.stringify({ start: verdictAt, end: verdictAt + SETTLE_MS }),
-          );
-        });
-
-        it("every current object carries the current texts and roles", async function () {
-          this.timeout(30000);
-          const current = JSON.parse(fs.readFileSync(INVENTORY, "utf8"));
-          const live = await dumpObjects(harness);
-          const stale = [];
-          for (const [id, obj] of Object.entries(current)) {
-            const got = live[id];
-            if (!got) {
-              stale.push(`${id}: missing after upgrade`);
-              continue;
-            }
-            // Every field of `common`, not a chosen few: an adapter writes only what differs (round 61),
-            // so every changed field must reach an existing installation.
-            for (const f of new Set([...Object.keys(obj.common ?? {}), ...Object.keys(got.common ?? {})])) {
-              if (f === "custom") {
-                continue; // the user's recording — judged on its own below (round 64)
-              }
-              if (canonical(got.common?.[f]) !== canonical(obj.common?.[f])) {
-                stale.push(`${id}: ${f} still ${JSON.stringify(got.common?.[f])}`);
-              }
-            }
-            // The KIND of the object (state/channel/device/folder/meta) lives one level
-            // ABOVE `common`; `common.type` is the VALUE type (string/number/
-            // boolean) — something entirely different that merely shares the name. Without
-            // this comparison a type migration that never reaches an existing installation
-            // stays green: every text matches while every datapoint under the wrongly
-            // declared container is a repochecker E2001 (hueemu v1.17.0, `clients` from
-            // `meta` to `folder` — found on the live tree, by no gate).
-            if (got.type !== obj.type) {
-              stale.push(`${id}: type still ${JSON.stringify(got.type)}, want ${JSON.stringify(obj.type)}`);
-            }
-          }
-          assert.deepStrictEqual(stale, [], "objects an update did not reach:\n" + stale.join("\n"));
-        });
-
-        it("objects the release removed are gone (no leftovers)", async function () {
-          this.timeout(30000);
-          const current = JSON.parse(fs.readFileSync(INVENTORY, "utf8"));
-          const live = await dumpObjects(harness);
-          const leftovers = Object.keys(previous).filter(id => !(id in current) && id in live);
-          assert.deepStrictEqual(leftovers, [], "leftover objects:\n" + leftovers.join("\n"));
-        });
-
-        it("rewrites no object unchanged", function () {
-          const idle = [...new Set(watch.unchanged)];
-          assert.deepStrictEqual(idle, [], `objects written without a change:\n${idle.join("\n")}`);
-        });
-
-        it("rewrites no indicator state unchanged", function () {
-          const idle = [...new Set(watch.unchangedIndicators)];
-          assert.deepStrictEqual(idle, [], `indicator states written without a change:\n${idle.join("\n")}`);
-        });
-
-        // A kept object that is deleted and created anew makes the suite judge a fresh object, not the
-        // upgraded one (hassemu v1.43.1: the stale cleanup removed 18 seeded clients before the dump).
-        it("deletes no object the release keeps", function () {
-          const current = JSON.parse(fs.readFileSync(INVENTORY, "utf8"));
-          const lost = [...new Set(watch.deleted)].filter(id => id in previous && id in current);
-          assert.deepStrictEqual(lost, [], `kept objects deleted during the upgrade:\n${lost.join("\n")}`);
-        });
-
-        it("starts on no masked secret from the previous dump", function () {
-          assert.deepStrictEqual(
-            maskedLeft,
-            [],
-            `seeded objects still carry ${ENCRYPTED_MARKER}:\n${maskedLeft.join("\n")}`,
-          );
-        });
-
-        it("a recording goes on only with its own datapoint", async function () {
-          this.timeout(30000);
-          const live = await dumpObjects(harness);
-          const carriers = new Map();
-          for (const [id, obj] of Object.entries(live)) {
-            const origin = obj.common?.custom?.[RECORDING]?.origin;
-            if (origin) {
-              carriers.set(origin, [...(carriers.get(origin) ?? []), id]);
-            }
-          }
-          const wrong = [];
-          for (const [origin, ids] of carriers) {
-            if (ids.length > 1) {
-              wrong.push(`${origin} → ${ids.join(", ")}: one recording on several datapoints`);
-            } else if (ids[0] !== origin && origin in live) {
-              wrong.push(`${origin} → ${ids[0]}: copied while ${origin} lives on`);
-            } else if (ids[0] !== origin && live[ids[0]].common?.type !== previous[origin]?.common?.type) {
-              wrong.push(`${origin} → ${ids[0]}: another value type — a new datapoint, not the same one moved`);
-            }
-          }
-          // A state that lives on keeps what hangs on it — the recording is the user's, never destroyed.
-          for (const [id, obj] of Object.entries(previous)) {
-            if (obj.type === "state" && live[id]?.type === "state" && !carriers.get(id)?.includes(id)) {
-              wrong.push(`${id}: its recording is gone although the datapoint lives on`);
-            }
-          }
-          // A state the release moves under a new id (MOVES) takes its recording along (krobi 2026-09-02).
-          for (const [from, to] of Object.entries(MOVES)) {
-            if (previous[from]?.type === "state" && !carriers.get(from)?.includes(to)) {
-              wrong.push(`${from} → ${to}: its recording did not move with the datapoint`);
-            }
-          }
-          assert.deepStrictEqual(wrong, [], `recordings that left their datapoint:\n${wrong.join("\n")}`);
-        });
-
-        // What a fresh installation does not have, an upgrade must not have either — whatever made it (round 64:
-        // a datapoint created because the old one was recorded is exactly that).
-        it("creates nothing a fresh installation lacks", async function () {
-          this.timeout(30000);
-          const current = JSON.parse(fs.readFileSync(INVENTORY, "utf8"));
-          const live = await dumpObjects(harness);
-          const extra = Object.keys(live).filter(id => !(id in current));
-          assert.deepStrictEqual(extra, [], `objects a fresh installation does not have:\n${extra.join("\n")}`);
-        });
-
-        it("restarts at most once for its own instance object", function () {
-          assert.deepStrictEqual(restarts.again, [], "the instance object changed again after the restart it caused");
-        });
-
-        // Last in the suite: a write after the verdict means waitForAdapterWork ended before the adapter did.
-        it("writes nothing after the verdict", async function () {
-          this.timeout(SETTLE_MS + 5000);
-          await new Promise(resolve => setTimeout(resolve, Math.max(0, verdictAt + SETTLE_MS - Date.now())));
-          const late = [...new Set(watch.times.filter(([, t]) => t > verdictAt).map(([id]) => id))];
-          assert.deepStrictEqual(late, [], `objects written after the verdict:\n${late.join("\n")}`);
-        });
-      });
-    }
-  },
-});
-
-// Round 62: after every suite, every adapter process of this run has exited — what it left open after onUnload fails
-// the run. Every start leaves a marker: no marker means a start without adapterEnv(), a marker without a report a
-// process that never reached its exit (killed after a hanging onUnload, or crashed).
-after(function () {
-  const files = fs.readdirSync(RESOURCE_DIR);
-  const starts = files.filter(f => f.endsWith(".start")).map(f => f.slice(0, -".start".length));
-  const silent = starts.filter(pid => !files.includes(`${pid}.json`));
-  const reports = starts
-    .filter(pid => !silent.includes(pid))
-    .map(pid => JSON.parse(fs.readFileSync(path.join(RESOURCE_DIR, `${pid}.json`), "utf8")));
-  const left = reports.flatMap(r => r.left);
-  const reread = reports.flatMap(r =>
-    Object.entries(r.quiet)
-      .filter(([id]) => READ_ONLY.has(id))
-      .map(([id, n]) => `${id} ×${n}`),
-  );
-  const single = reports.flatMap(r =>
-    Object.entries(r.single)
-      .filter(([id]) => READ_ONLY.has(id))
-      .map(([id, n]) => `${id} ×${n}`),
-  );
-  fs.rmSync(RESOURCE_DIR, { recursive: true, force: true });
-  assert.ok(starts.length > 0, "no adapter start loaded the resource probe — a start without adapterEnv()");
-  assert.deepStrictEqual(silent, [], "adapter processes that never reached their exit (killed or crashed)");
-  assert.deepStrictEqual(left, [], `left open after onUnload:\n${left.join("\n")}`);
-  assert.deepStrictEqual(
-    reread,
-    [],
-    `read-only states read back from the database while nothing changed:\n${reread.join("\n")}`,
-  );
-  assert.deepStrictEqual(
-    single,
-    [],
-    `read-only states read one by one from the database (one bulk getStatesAsync at the start, then compare in memory):\n${single.join("\n")}`,
-  );
+inventory({
+  ENCRYPTED_NATIVE,
+  FIXTURE_HOOKS,
+  FIXTURE_NATIVE,
+  LOCAL_STATES,
+  MOVES,
+  OUTAGE_SHOWN,
+  PACING_HOOKS,
+  REPORT_PERSONAL,
+  SEND_CONFIRMED,
+  expectedObjectIds,
+  feedFixtures,
+  feedReservedNames,
+  fixtureNative,
+  previousNative,
+  restoreMaskedSecrets,
+  seedInstanceData,
+  seedInstanceObjects,
+  waitForAdapterWork,
 });
