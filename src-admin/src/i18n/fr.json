@@ -49,6 +49,6 @@
   "ph_cal_moves_note": "Les valeurs, pièces, fonctions, alias et enregistrements suivent. Les chemins fixes dans les scripts sont à adapter vous-même.",
   "ph_tree_title": "Attention : l'enregistrement modifie l'arborescence des objets",
   "ph_tree_moves": "%s devient %s",
-  "ph_tree_deleted": "%s est supprimé (calendrier « %s »)",
+  "ph_tree_deleted": "%s est supprimé (calendrier « %s ») ; pour les points de données enregistrés ou utilisés par un autre adaptateur, les réglages sous « Suppression des points de données » s'appliquent",
   "ph_tree_note": "Les chemins fixes dans les scripts sont à adapter vous-même."
 }

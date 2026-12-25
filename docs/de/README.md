@@ -56,9 +56,9 @@ für sich und schreibt seine Datenpunkte in einen eigenen Ordner — zum Beispie
   oder gelöscht wird. Fest eingetragene Pfade in Skripten musst du selbst anpassen.
 - **Ein gelöschter Kalender** nimmt seinen Ordner mit allem darunter mit. Die zwei Optionen unter
   **Löschen von Datenpunkten** entscheiden, was mit einem Datenpunkt geschieht, den du aufzeichnest
-  (history, sql, influxdb): Mit **Datenpunkte mit Aufzeichnung löschen** an (Standard) wird er mit
-  gelöscht, ist die Option aus, bleibt er und wird im Log gezählt; **Auch die aufgezeichneten Daten
-  löschen** löscht vorher auch seine aufgezeichneten Daten.
+  (history, sql, influxdb) oder den ein anderer Adapter wie telegram nutzt: Mit **Datenpunkte löschen**
+  an (Standard) wird er mit gelöscht, ist die Option aus, bleibt er, und das Log nennt ihn; **Auch die
+  History-Werte löschen** löscht auch seine in history, sql oder influxdb gespeicherten Werte.
 
 **Update von 0.20.x:** Der erste Start nach dem Update übernimmt die bisherigen Einstellungen in den
 ersten Kalender, und die Datenpunkte ziehen in seinen Ordner — zum Beispiel

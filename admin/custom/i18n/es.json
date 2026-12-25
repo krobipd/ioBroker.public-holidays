@@ -49,6 +49,6 @@
   "ph_cal_moves_note": "Valores, habitaciones, funciones, alias y registro se mueven con ella. Las rutas fijas en scripts debe ajustarlas usted.",
   "ph_tree_title": "Atención: al guardar cambia el árbol de objetos",
   "ph_tree_moves": "%s pasa a ser %s",
-  "ph_tree_deleted": "%s se elimina (calendario “%s”)",
+  "ph_tree_deleted": "%s se elimina (calendario “%s”); para los puntos de datos registrados o utilizados por otro adaptador se aplican los ajustes de “Eliminar puntos de datos”",
   "ph_tree_note": "Las rutas fijas en scripts debe ajustarlas usted."
 }

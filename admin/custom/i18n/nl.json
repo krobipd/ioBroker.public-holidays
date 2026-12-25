@@ -49,6 +49,6 @@
   "ph_cal_moves_note": "Waarden, ruimtes, functies, aliassen en registratie verhuizen mee. Vaste paden in scripts moet je zelf aanpassen.",
   "ph_tree_title": "Let op: bij opslaan verandert de objectboom",
   "ph_tree_moves": "%s wordt %s",
-  "ph_tree_deleted": "%s wordt verwijderd (kalender “%s”)",
+  "ph_tree_deleted": "%s wordt verwijderd (kalender “%s”); voor datapunten die worden geregistreerd of door een andere adapter worden gebruikt, gelden de instellingen onder “Datapunten verwijderen”",
   "ph_tree_note": "Vaste paden in scripts moet je zelf aanpassen."
 }

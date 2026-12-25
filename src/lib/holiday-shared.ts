@@ -378,7 +378,7 @@ export function expandHolidayDays(h: Pick<SourceHoliday, "date" | "start" | "end
  * Countries whose weekend is not Saturday + Sunday (0 = Sunday … 6 = Saturday). Source: the
  * weekend data date-holidays itself carries (BD — the only entry that differs from Saturday +
  * Sunday), otherwise Unicode CLDR weekData as Node's `Intl.Locale#getWeekInfo` reports it (the
- * guard weekend.test.ts holds this table against both for every country date-holidays knows).
+ * guard holiday-days.test.ts holds this table against both for every country date-holidays knows).
  */
 const WEEKEND_EXCEPTIONS: Record<string, readonly number[]> = {
   BD: [5, 6],
@@ -980,6 +980,124 @@ export function uniqueCalendarId(base: string, taken: ReadonlySet<string>): stri
       return `${base}-${n}`;
     }
   }
+}
+
+// --- the folders follow their calendars: one rule for the run and the card's red box ---------------
+//
+// The uid in a folder's `native` binds it to its calendar (design decision 20): a calendar that gets
+// a new id takes its folder along, a deleted calendar takes it away. A folder whose calendar is gone
+// stays only when a calendar without a folder of its own now holds its id — the same datapoints live
+// on under the same ids.
+
+/** A calendar folder in the object tree. */
+export interface TreeFolder {
+  /** The folder id below the instance. */
+  id: string;
+  /** The calendar uid in its `native` ("" for none). */
+  uid: string;
+}
+
+/** A calendar of the list as the tree sees it. */
+export interface TreeCalendar {
+  /** The calendar's uid ("" for none). */
+  uid: string;
+  /** The calendar's id ("" when it holds none). */
+  id: string;
+  /** Whether the run publishes it: a valid id that no calendar before it holds. */
+  usable: boolean;
+}
+
+/** A folder that moves to the new id of its calendar. */
+export interface FolderMove {
+  /** The calendar's uid. */
+  uid: string;
+  /** The folder id so far. */
+  from: string;
+  /** The folder id after the move. */
+  to: string;
+}
+
+/** What the calendar list does to the calendar folders. */
+export interface FolderPlan {
+  /** The folders that move, in folder order. */
+  moves: FolderMove[];
+  /** The ids of the folders that go. */
+  removals: string[];
+}
+
+/**
+ * The calendars of a list as the tree sees them: a calendar is published when its id is valid and
+ * no calendar before it in the list holds the same id.
+ *
+ * @param list the calendar records in list order
+ * @returns uid, id and whether it is published, in list order
+ */
+export function treeCalendars(list: readonly Record<string, unknown>[]): TreeCalendar[] {
+  const seen = new Set<string>();
+  return list.map(c => {
+    const id = typeof c.id === "string" ? c.id : "";
+    const usable = isCalendarId(id) && !seen.has(id);
+    if (usable) {
+      seen.add(id);
+    }
+    return { uid: typeof c.uid === "string" ? c.uid : "", id, usable };
+  });
+}
+
+/**
+ * What the calendar list does to the calendar folders: a folder whose calendar holds a new id moves
+ * there; a folder whose calendar is gone goes, unless a calendar without a folder of its own holds
+ * its id. A calendar whose id cannot be published leaves its folder untouched. Whether a target is free
+ * is not decided here: the fleet's move master never writes over another object (datapoint-move.ts). Of
+ * two folders with one uid, the one at the calendar's id (else the first) is the calendar's; the other
+ * counts as one without a calendar.
+ *
+ * @param folders the calendar folders in the tree
+ * @param calendars the calendars of the list ({@link treeCalendars})
+ * @returns the moves and the folders that go
+ */
+export function planFolders(folders: readonly TreeFolder[], calendars: readonly TreeCalendar[]): FolderPlan {
+  const byUid = new Map<string, TreeCalendar>();
+  const byId = new Map<string, TreeCalendar>();
+  for (const c of calendars) {
+    if (c.uid && !byUid.has(c.uid)) {
+      byUid.set(c.uid, c);
+    }
+    if (c.usable) {
+      byId.set(c.id, c);
+    }
+  }
+  const owned = new Map<string, TreeFolder>();
+  for (const f of folders) {
+    if (f.uid && byUid.get(f.uid)?.id === f.id) {
+      owned.set(f.uid, f);
+    }
+  }
+  for (const f of folders) {
+    if (f.uid && byUid.has(f.uid) && !owned.has(f.uid)) {
+      owned.set(f.uid, f);
+    }
+  }
+  const ownerOf = new Map<string, TreeCalendar>();
+  for (const [uid, f] of owned) {
+    ownerOf.set(f.id, byUid.get(uid) as TreeCalendar);
+  }
+  const moves: FolderMove[] = [];
+  const removals: string[] = [];
+  for (const f of folders) {
+    const calendar = ownerOf.get(f.id);
+    if (calendar) {
+      if (calendar.usable && calendar.id !== f.id) {
+        moves.push({ uid: f.uid, from: f.id, to: calendar.id });
+      }
+      continue;
+    }
+    const holder = byId.get(f.id);
+    if (!holder || owned.has(holder.uid)) {
+      removals.push(f.id);
+    }
+  }
+  return { moves, removals };
 }
 
 /**

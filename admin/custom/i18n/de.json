@@ -49,6 +49,6 @@
   "ph_cal_moves_note": "Werte, Räume, Funktionen, Aliase und Aufzeichnung ziehen mit. Fest eingetragene Pfade in Skripten musst du selbst anpassen.",
   "ph_tree_title": "Achtung: Beim Speichern ändert sich der Objektbaum",
   "ph_tree_moves": "%s wird zu %s",
-  "ph_tree_deleted": "%s wird gelöscht (Kalender „%s“)",
+  "ph_tree_deleted": "%s wird gelöscht (Kalender „%s“); für Datenpunkte, die aufgezeichnet oder von einem anderen Adapter genutzt werden, gelten die Einstellungen unter „Löschen von Datenpunkten“",
   "ph_tree_note": "Fest eingetragene Pfade in Skripten musst du selbst anpassen."
 }

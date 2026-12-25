@@ -49,6 +49,6 @@
   "ph_cal_moves_note": "Valori, stanze, funzioni, alias e registrazione si spostano insieme. I percorsi fissi negli script vanno adeguati a mano.",
   "ph_tree_title": "Attenzione: il salvataggio modifica l'albero degli oggetti",
   "ph_tree_moves": "%s diventa %s",
-  "ph_tree_deleted": "%s viene eliminata (calendario “%s”)",
+  "ph_tree_deleted": "%s viene eliminata (calendario “%s”); per i punti dati registrati o utilizzati da un altro adattatore valgono le impostazioni in “Eliminazione dei punti dati”",
   "ph_tree_note": "I percorsi fissi negli script vanno adeguati a mano."
 }

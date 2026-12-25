@@ -49,6 +49,6 @@
   "ph_cal_moves_note": "Values, rooms, functions, aliases and recording move along. Fixed paths in scripts you have to adjust yourself.",
   "ph_tree_title": "Attention: saving changes the object tree",
   "ph_tree_moves": "%s becomes %s",
-  "ph_tree_deleted": "%s is deleted (calendar “%s”)",
+  "ph_tree_deleted": "%s is deleted (calendar “%s”); for datapoints that are recorded or used by another adapter, the settings under “Deleting datapoints” apply",
   "ph_tree_note": "Fixed paths in scripts you have to adjust yourself."
 }

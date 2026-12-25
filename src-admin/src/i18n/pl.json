@@ -49,6 +49,6 @@
   "ph_cal_moves_note": "Wartości, pomieszczenia, funkcje, aliasy i rejestracja przechodzą razem. Stałe ścieżki w skryptach trzeba poprawić samodzielnie.",
   "ph_tree_title": "Uwaga: zapis zmienia drzewo obiektów",
   "ph_tree_moves": "%s staje się %s",
-  "ph_tree_deleted": "%s zostanie usunięty (kalendarz „%s”)",
+  "ph_tree_deleted": "%s zostanie usunięty (kalendarz „%s”); dla punktów danych rejestrowanych lub używanych przez inny adapter obowiązują ustawienia w sekcji „Usuwanie punktów danych”",
   "ph_tree_note": "Stałe ścieżki w skryptach trzeba poprawić samodzielnie."
 }

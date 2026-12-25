@@ -2,11 +2,14 @@ import {
   type AreaNameSource,
   type CalendarScope,
   enabledTypeKeys,
+  type FolderMove,
   freshCalendarFields,
   isCalendarId,
+  planFolders,
   readTrimmed,
   standardIdOf,
   standardNameOf,
+  treeCalendars,
   uniqueCalendarId,
 } from "../../src/lib/holiday-shared.js";
 // The same resolution of a stored country the runtime applies (both admin lists).
@@ -312,15 +315,8 @@ export function idProblem(list: readonly CalendarRecord[], index: number): IdPro
   return idsOfOthers(list, index).has(id) ? "taken" : null;
 }
 
-/** A folder that moves on saving. */
-export interface FolderMove {
-  /** The calendar's uid. */
-  uid: string;
-  /** The folder id so far. */
-  from: string;
-  /** The folder id after saving. */
-  to: string;
-}
+/** A folder that moves on saving — the run's move (holiday-shared.ts). */
+export type { FolderMove };
 
 /** A folder that goes with its calendar on saving. */
 export interface FolderRemoval {
@@ -331,9 +327,10 @@ export interface FolderRemoval {
 }
 
 /**
- * What saving changes in the object tree, the way the run decides it: a saved folder whose id no
- * calendar keeps moves to the calendar with its uid, or goes when that calendar was deleted. A folder
- * whose id a calendar keeps — the same one or another — stays.
+ * What saving changes in the object tree, by the rule the run applies (`planFolders`): each saved
+ * calendar's folder follows its uid — it moves to the calendar's new id, or goes with a deleted
+ * calendar unless a calendar without a folder of its own takes its id; a calendar whose id cannot be
+ * saved moves nothing yet.
  *
  * @param original the calendars as saved
  * @param list the calendars as edited
@@ -343,21 +340,12 @@ export function treeChanges(
   original: readonly CalendarRecord[],
   list: readonly CalendarRecord[],
 ): { moves: FolderMove[]; removals: FolderRemoval[] } {
-  const kept = new Set(list.map(c => c.id).filter(isCalendarId));
-  const moves: FolderMove[] = [];
-  const removals: FolderRemoval[] = [];
-  for (const saved of original) {
-    if (!isCalendarId(saved.id) || kept.has(saved.id)) {
-      continue;
-    }
-    const now = typeof saved.uid === "string" ? list.find(c => c.uid === saved.uid) : undefined;
-    if (now) {
-      if (isCalendarId(now.id)) {
-        moves.push({ uid: saved.uid as string, from: saved.id, to: now.id });
-      }
-    } else {
-      removals.push({ id: saved.id, name: readTrimmed(saved, "name") });
-    }
-  }
-  return { moves, removals };
+  const folders = treeCalendars(original)
+    .filter(c => c.usable)
+    .map(c => ({ id: c.id, uid: c.uid }));
+  const { moves, removals } = planFolders(folders, treeCalendars(list));
+  return {
+    moves,
+    removals: removals.map(id => ({ id, name: readTrimmed(original.find(c => c.id === id) ?? {}, "name") })),
+  };
 }

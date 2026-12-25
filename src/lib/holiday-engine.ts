@@ -78,7 +78,7 @@ export function computeHolidays(hd: Holidays, config: AdapterConfig, options: Co
 
 /**
  * The result of a scope with no holidays at all — what `computeHolidays` yields when nothing
- * matches, and the manifest defaults of the twelve states. Published when no country can be
+ * matches, and the defaults of the twelve states. Published when no country can be
  * resolved, so the previous run's values do not stand forever.
  *
  * @returns an all-empty result

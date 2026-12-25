@@ -11,33 +11,40 @@ Config-Änderung, js-controller triggert täglich um Mitternacht per Cron, danac
 - **GitHub:** https://github.com/krobipd/ioBroker.public-holidays · **npm:** `iobroker.public-holidays` (Zugang
   2026-05-24; Jey-Cee 0.0.x, krobi ab 0.1.0).
 - **Runtime-Deps:** `@iobroker/adapter-core`, `date-holidays` (ISC + CC-BY-SA-4.0). Eine Installation nutzt die
-  mitgelieferte Kopie (Entscheidung 26); der Release-Lauf hebt date-holidays in Phase C wie jede Abhängigkeit
-  auf npm `latest` (kein Dependabot-Ignore), Wächter `date-holidays-currency.test.ts` (Boden, Karten-Pin, mitgelieferte Kopie), Fix:
-  `npm run update:date-holidays` — es nimmt die neueste Fassung, deren `engines.node` den eigenen Node-Boden erfüllt.
-  date-holidays 4.x verlangt Node 26 und bricht die CI (engine-strict); bis der Boden dort ist, gilt `release-3`.
+  mitgelieferte Kopie (Entscheidung 26). Die Fassung wählt `npm run update:date-holidays`: die neueste, deren
+  `engines.node` den eigenen Node-Boden erfüllt; Wächter `date-holidays-currency.test.ts` (Boden, Karten-Pin,
+  mitgelieferte Kopie). date-holidays 4.x (npm `latest`) verlangt Node 26 und bricht die CI (engine-strict); bis der
+  Boden dort ist, gilt der npm-Tag `release-3`. Phase C des Release-Laufs versucht den Sprung auf 4.x trotzdem:
+  vor dem Release-Commit prüfen, dass `package.json` bei 3.x steht.
 - **Test-Setup:** gemeinsame Testhilfe `test/helpers.ts` (nicht unter `src/` — dort zählte sie als Produktivcode).
 
 ## Architektur
 
 ```
 src/main.ts                   → onReady: Übersetzungen → Einstellungs-Migration (die Schlüssel von 0.20.x als erster
-                                Kalender) → Instanz-Reparatur → eigenen Baum lesen (KnownObjects) → Kalenderliste lesen →
-                                Ordner abgleichen → je Kalender rechnen, Ordner auffrischen, States publizieren → EINE
+                                Kalender) → Instanz-Reparatur → Kalenderliste lesen (kaputt → nichts ändern) → unfertigen
+                                Umzug fortsetzen (resumeMoves) → eigenen Baum lesen (KnownObjects) → Ordner abgleichen
+                                (Löschen, Umziehen) → je Kalender rechnen, Ordner auffrischen, States publizieren → EINE
                                 Zusammenfassung → stop(); ein gescheiterter Start endet über failStart (Code 11 mit
-                                Meldung bei falschen Einstellungen, sonst 6); nur Ablauf, die Texte liefert run-messages
+                                Meldung bei falschen Einstellungen, sonst 6); die zusammengesetzten Logtexte liefert run-messages
 src/lib/holiday-shared.ts     → EINZIGE Quelle für alles, was Runtime UND Karte gleich sehen müssen: native-Leser (Trim),
-                                Typen, Scope-Code-Regeln (sameCode, isLoadableScopeKey), toHolidayId, beats, Brückentag-
-                                Namen, Sprachregel, Tagesliste über das Drei-Jahres-Fenster (buildScopeDays → buildDayMap →
-                                addBridgeDays), Kalenderschlüssel, Datumsformate, Kalenderliste (Leser, Kennungs-Slug,
-                                Standard-Kennung und -Name). IMPORT-FREI (landet in zwei Bündeln); Wächter single-source.test.ts
+                                Typen, Scope-Code-Regeln (sameCode, isLoadableScopeKey), toHolidayId, beats, Abwahl-
+                                Regeln (substituteBases, currentExcludes), Wochenende je Land, Brückentag-Namen, Sprachregel,
+                                Tagesliste über das Drei-Jahres-Fenster (buildScopeDays → buildDayMap → addBridgeDays), Kalenderschlüssel, Datumsformate, Kalenderliste (Leser, Kennungs-Slug,
+                                Standard-Kennung und -Name), Ordner-Regel (treeCalendars, planFolders: was umzieht, was
+                                geht — Lauf und roter Kasten der Karte; ob ein Ziel frei ist, prüft der Umzugs-Master). IMPORT-FREI (landet in zwei Bündeln); Wächter single-source.test.ts
 src/lib/calendars.ts          → die Einstellungen von 0.20.x als erster Kalender, Kalender-Scope, Ordnername, gültige
                                 Kalender (ungültige oder doppelte Kennung → übersprungen und gewarnt)
-src/lib/calendar-tree.ts      → Kalenderordner (folder mit native.uid) gegen die Liste: Ordner ohne Kalender → Flotten-
-                                Löschung; Ordner mit neuer Kennung und der 0.20.x-Baum an der Wurzel bleiben bis zum
-                                Flotten-Umzugs-Master liegen
+src/lib/calendar-tree.ts      → Kalenderordner (folder mit native.uid) gegen die Liste nach `planFolders`: Ordner ohne
+                                Kalender → Flotten-Löschung, Ordner mit neuer Kennung und der 0.20.x-Baum (→ Ordner des
+                                ersten Kalenders, uid c1) → Flotten-Umzug `moveDatapoints` als EINE Liste (Kette und Tausch
+                                ordnet der Master); danach je Kalender sein Platz aus dem wirklichen Baum (`homes`: alter
+                                Ordner bei `blocked`, einzelne Kanäle außerhalb, keiner bei belegt oder offen); die offenen
+                                Umzüge aus `resumeMoves` (`openMoves`) sind vorher ausgesondert
 src/lib/holiday-engine.ts     → date-holidays-Wrapper: Instanz, Ergebnis today/next, Stale-Exclude-Prüfung (teure
                                 Länder-Aggregation nur bei fehlendem Scope-Treffer), Scope-Diagnose, Debug-Liste
-src/lib/run-messages.ts       → alle Logtexte eines Laufs als reine Funktionen (Systemland, Scope, Zeitzone, Zusammenfassung)
+src/lib/run-messages.ts       → die zusammengesetzten Logtexte eines Laufs als reine Funktionen (Systemland, Scope, Zeitzone,
+                                verwaiste Abwahl, übersprungene Kalender, Zusammenfassung); die Zeile je Umzug schreibt der Master
 src/lib/country-codes.ts      → Admin-Ländernamen beider Listen → Code, resolveCountryName mit Grund (IMPORT-FREI)
 src/lib/country.ts            → resolveCountry gegen die installierten date-holidays-Daten
 src/lib/config.ts             → rohes native → AdapterConfig
@@ -47,6 +54,8 @@ src/lib/state-publisher.ts    → je Kalender Ordner + 17 Objekte (Tabelle CALEN
                                 vergleichen und nur Änderungen schreiben
 src/lib/log-text.ts           → oneLine / errLine (Fehlertext auf einer Logzeile)
 src/lib/i18n.ts · types.ts
+src/lib/                      → Flotten-Master, bytegleich, hier nie ändern: adapter-fake (nur Tests), datapoint-move, enum-carry,
+                                err-text, known-objects, native-key-migration, object-removal, start-failure
 src-admin/                    → Admin-8-Karte (Module-Federation-Remote, guiApi 2), zwei Mounts: CalendarsConfig.tsx
                                 (ConfigGeneric-Mount der Liste, EINE Ganzschreibung, eine leere oder doppelte Kennung
                                 einer handbearbeiteten Liste sperrt Speichern) + TreeChanges.tsx (roter Kasten über
@@ -68,7 +77,7 @@ test/date-holidays-tree.mjs → die Pakete, mit denen date-holidays rechnet, aus
 4. **Mehrtägige Feiertage zählen an jedem Tag, an dessen Mittag (Ortszeit) sie noch laufen; der Vorabend zählt nicht** — date-holidays führt sie als EINEN Eintrag mit Dauer.
 5. **`next` zeigt den nächsten Feiertagstag nach heute; läuft ein mehrtägiger Feiertag, ist das sein nächster Tag (Tag 2, Tag 3 …), nichts wird übersprungen** — krobi 2026-10-02 (Register K5); der heutige Tag selbst steht in `today`.
 6. **Brückentag = einzelner Arbeitstag zwischen zwei freien Tagen, mindestens einer davon ein Feiertag des Saatjahres** — Wochenende je Land (date-holidays-Daten vor CLDR), Auslöser nur ganztägige public/bank.
-7. **Ein Exclude trifft seine Ersatztage mit; ein Ersatztag wird nur eindeutig oder über den Namen zugeordnet** — eine falsche Zuordnung risse fremde Tage mit. Schreibt ein Daten-Update nur die Regel um, wirkt der Exclude unter der neuen Kennung weiter (`currentExcludes`: das Gebiet liefert die alte Kennung nicht mehr, genau ein Feiertag hat denselben Datumsteil, und die alte Regel gilt in keinem anderen Gebiet); steht ein nicht abgewählter Feiertag auf demselben Datum oder unter demselben Namen, ohne eindeutig derselbe zu sein, oder führt bei einer Region nur noch ihr Bundesland den alten, wird nichts geraten und im Log gewarnt — krobi 2026-12-23 11:29, 11:59.
+7. **Ein Exclude trifft seine Ersatztage mit; ein Ersatztag wird nur eindeutig oder über den Namen zugeordnet** — eine falsche Zuordnung risse fremde Tage mit. Schreibt ein Daten-Update nur die Regel um, wirkt der Exclude unter der neuen Kennung weiter (`currentExcludes`: das Gebiet liefert die alte Kennung nicht mehr, genau ein Feiertag hat denselben Datumsteil, und die alte Regel gilt in keinem anderen Gebiet); sonst wird nichts geraten, und das Log warnt, wenn das ganze Land die alte Kennung nicht mehr kennt, ein nicht abgewählter Feiertag auf demselben Datum oder unter demselben Namen steht oder bei einer Region nur noch ihr Bundesland den alten führt (`unmatchedExcludes`) — krobi 2026-12-23 11:29, 11:59.
 8. **Kollision auf einem Datum: Typ-Priorität, dann echter Feiertag vor Ersatztag, dann kleinere ID** — alle drei total, der Name hängt nie an der Lieferreihenfolge.
 9. **Leere Typ-Auswahl heißt überall „keine Feiertage"** — nie still „alle".
 10. **Landeserkennung kennt beide Admin-Namenslisten und nennt den Grund, wenn sie scheitert** — der Einrichtungsassistent bis Admin 8.0.14 speichert eigene Namen.
@@ -78,14 +87,14 @@ test/date-holidays-tree.mjs → die Pakete, mit denen date-holidays rechnet, aus
 14. **Die Karte schreibt die ganze Kalenderliste in EINER Ganzschreibung (`writeList`)** — `ConfigGeneric.onChange` kopiert `props.data` je Aufruf.
 15. **Ein beim Öffnen verwaister Wert wird gezeigt, nie automatisch geschrieben** — sonst bewaffnet das bloße Öffnen den Speichern-Knopf.
 16. **Die Tage folgen der Host-Uhr; eine abweichende Host-Zeitzone steht nur im Debug-Log** — Rechnen in der Landeszeit wäre bei einem UTC-Container falscher.
-17. **Nicht ladbare Mischschreibungs-Gebiete (12, date-holidays-Defekt) werden gewarnt und in der Karte markiert** — die Bibliothek fällt dort still auf das Elterngebiet zurück.
+17. **Nicht ladbare Mischschreibungs-Gebiete (date-holidays-Defekt: zwölf bis 3.38.0, seit 3.38.1 keines) werden gewarnt und in der Karte markiert** — die Bibliothek fällt dort still auf das Elterngebiet zurück.
 18. **Neue Instanzen starten deaktiviert (`common.enabled: false`)** — Paket-Check `instance-enabled`; bestehende Instanzen behalten ihre Einstellung.
 19. **Die zwölf States je Kalender sind schreibgeschützt und werden im Speicher gegen EIN Sammel-Lesen verglichen** — `setStateChangedAsync` liest jeden State einzeln (Ressourcen-Prüfung des Inventars).
 20. **Mehrere Kalender je Instanz, auch mehrere desselben Landes; jeder rechnet für sich und schreibt in seinen Ordner `<Kennung>`, die uid in `native` bindet Ordner und Kalender** — krobi 2026-11-20 22:43 (Konzept abgenommen), Bau 22:59.
-21. **Die Kennung bildet immer der Adapter aus Standort und Arten (`<land|system>[-<gebiet>][-<region>]-<arten>`, ein reiner Zahlen-Code wird zum Gebietsnamen, Gleichstand `-2`) und nur, wenn sich Land, Bundesland, Region oder Arten ändern; der Name ist frei, leer heißt automatisch: nur Land · Bundesland · Region** — Konzept 22:43, Karte krobi 2026-11-21 02:32–02:47.
-22. **Ein Ordner ohne Kalender geht über die Flotten-Löschung mit den zwei Löschoptionen; ein Ordner mit neuer Kennung und der Baum von 0.20.x an der Wurzel ziehen nur mit dem Flotten-Umzugs-Master um, nie mit eigenem Code** — Werkbank Antwort 99eb2a0a9bce, krobi 23:08.
-23. **Die Einstellungen von 0.20.x werden beim ersten Start zum ersten Kalender (`migrateNativeKeys`, eine Schreibung, Neustart); das Update warnt per `common.messages`** — krobi 22:5x „aktuelle datenbäume werde beim update auf ihre settings umgezogen dazu gibs dann auch eine warnung beim update“.
-24. **Eine unlesbare Kalenderliste ändert nichts am Baum und beendet den Start als Einstellungsfehler (`SettingsError` → `failStart`: eine error-Zeile, Meldung `userActionRequired`, Code 11), eine ungültige oder doppelte Kennung überspringt nur ihren Kalender** — sonst löschte ein kaputter Eintrag fremde Ordner; der Abschluss folgt dem Flotten-Startfehler-Standard (krobi 2026-11-11 23:32).
+21. **Die Kennung bildet immer der Adapter aus Standort und Arten (`<land|system>[-<gebiet>][-<region>]-<arten>`, ein reiner Zahlen-Code wird zum Gebietsnamen, Gleichstand `-2`) und nur, wenn sich Land, Bundesland, Region oder Arten ändern (zurück auf dem gespeicherten Stand gilt wieder die gespeicherte Kennung); der Name ist frei, leer heißt automatisch: nur Land · Bundesland · Region** — Konzept krobi 2026-11-20 22:43, Karte 2026-11-21 02:32–02:47; „Kennung neu bilden“ erscheint nur bei einer ungültigen oder doppelten Kennung aus einer von Hand bearbeiteten Liste.
+22. **Ein Ordner folgt der uid seines Kalenders (Entscheidung 20): neue Kennung → Umzug nur über den Flotten-Umzugs-Master (`moveDatapoints`, `resumeMoves` beim Start), nie mit eigenem Code; gelöschter Kalender → Flotten-Löschung mit den zwei Löschoptionen, außer ein Kalender ohne eigenen Ordner trägt jetzt seine Kennung; der Baum von 0.20.x zieht in den Ordner des ersten Kalenders (uid c1) und geht ohne ihn über die Flotten-Löschung; Lauf und roter Kasten der Karte rechnen mit derselben Regel (`planFolders`); ist das Ziel belegt (`blocked`), lebt der Kalender unter seiner alten Kennung weiter, und unter den Kennungen eines offenen Umzugs wird nichts angelegt, umgezogen oder gelöscht** — Umzug als Flottenstandard krobi 2026-11-20 23:08, Werkbank Antwort 99eb2a0a9bce.
+23. **Die Einstellungen von 0.20.x werden beim ersten Start zum ersten Kalender (`migrateNativeKeys`, eine Schreibung, Neustart); das Update warnt per `common.messages`** — krobi 2026-11-20 22:43 „aktuelle datenbäume werde beim update auf ihre settings umgezogen dazu gibs dann auch eine warnung beim update“.
+24. **Eine unlesbare Kalenderliste ändert nichts am Baum und beendet den Start als Einstellungsfehler (`SettingsError` → `failStart`: eine error-Zeile, Meldung `userActionRequired`, Code 11), eine ungültige oder doppelte Kennung überspringt nur ihren Kalender, sein Ordner bleibt; wer in diesen Ordner wollte, schreibt in seinem alten weiter, ein neuer Kalender ohne eigenen Ordner wird übersprungen, auch an einem Ordner ohne uid** — sonst löschte ein kaputter Eintrag fremde Ordner (Flottenstandard „Umziehen“ Punkt 3 und 8, krobi 2026-12-23 13:35); der Abschluss folgt dem Flotten-Startfehler-Standard (krobi 2026-11-11 23:32).
 25. **Feiertagsnamen in der Systemsprache, wo das Land sie führt in dessen eigener Form (`de-at`, `de-ch`, `en-us`), sonst Englisch (`pickHolidayLanguages`)** — krobi 2026-12-23 11:29; Laufzeit und Karte fragen dieselbe Funktion.
 26. **date-holidays reist samt seinen Unterpaketen im eigenen npm-Paket mit (`bundleDependencies`), in genau den Fassungen der Karte** — krobi 2026-12-23 11:29: Vorschau und Ergebnis rechnen mit denselben Daten, neue kommen nur mit einem Adapter-Update; Wächter `date-holidays-currency.test.ts`.
 
@@ -128,7 +137,9 @@ und next × (name, isHoliday, date, daysUntil `unit: d`) = 12 States, 17 Objekte
 - **Wurzel-Suite** (`vitest.config.mts`, Flotten-Master): Engine, geteilte Logik gegen echte Daten (`holiday-days`,
   `bridge-days-real-data`, `holiday-shared`), Logtexte (`run-messages`), Landesnamen beider Admin-Listen
   (`country-resolution`), Orchestrierung über einen Stub mit Datenbank-Semantik (`main.test.ts`: die Tests lösen
-  `ready`/`unload` über die registrierten Handler aus; JSON-Merge, Kopien, Schreibzähler), Wächter (`single-source`,
+  `ready`/`unload` über die registrierten Handler aus; JSON-Merge, Kopien, Schreibzähler), Umzug im Start und am Baum
+  auf dem Flotten-`FakeAdapter` (`main-tree.test.ts`, `calendar-tree.test.ts`: 0.20.x-Baum, neue Kennung, Kette,
+  Ring, belegtes Ziel und offener Umzug über mehrere Starts, kaputte Liste, zweiter Start ohne Schreiben), Wächter (`single-source`,
   `instance-objects-reach`, `country-count`, `date-holidays-currency`).
 - **Karten-Suite** (`src-admin/vitest.config.ts`, Flotten-Master, jsdom, gegen die echte `ConfigGeneric`):
   `CalendarsConfig.test.tsx` (Liste, Ordneranzeige, „Kennung neu bilden“, Umzugs- und Löschhinweise) plus die
@@ -137,6 +148,7 @@ und next × (name, isHoliday, date, daysUntil `unit: d`) = 12 States, 17 Objekte
   diese Suite. `npm run test:admin` = `check:admin` (typprüft die Tests mit) + Lint + Suite; braucht `build:admin` davor.
 - **Objekt-Inventar** (`test/inventory.js`, Flotten-Vorlage): ein Kalender DE/BY (`de-by-public`); `waitForAdapterWork`
   wartet auf `de-by-public.next.daysUntil > 0`, den Wert, den nur ein vollständiger Lauf mit Land schreibt; `MOVES`
-  nennt den Umzug der zwölf States.
+  nennt den Umzug der zwölf States. `next.daysUntil` hängt am Datum, darum läuft der Adapterprozess dort ab dem Zeitpunkt
+  aus `test/fixed-clock.json` (Haken `test/fixed-clock-hook.cjs` in `FIXTURE_HOOKS`, Beleg `test/unit-values.json`).
 - **Mutationen:** die Nadeltabelle `mutations_publicholidays.py` des Flotten-Harness ist HANDGEPFLEGT
   (der Plan ist veraltet, nie `build_mutations.py`); Nadeln auf Flotten-Mastern liegen in `mutations_tooling.py`.

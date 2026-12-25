@@ -649,7 +649,7 @@ describe("onReady — country detection chain", () => {
     await internal.onReady();
 
     expect(logsOf(stub, "warn").some(m => m.includes("No country configured"))).toBe(true);
-    // A truthful empty result, not silence: the twelve states carry their manifest defaults.
+    // A truthful empty result, not silence: the twelve states carry their defaults.
     expect(stub.states.size).toBe(STATE_COUNT);
     expect(stub.states.get(`${CAL}.today.isHoliday`)).toEqual({ val: false, ack: true });
     expect(stub.states.get(`${CAL}.next.date`)).toEqual({ val: "", ack: true });
@@ -1106,35 +1106,20 @@ describe("onReady — several calendars (multi-calendar)", () => {
     expect(db.get("public-holidays.0.de-by-public-school")?.common?.name).toBe("Germany · Bayern");
   });
 
-  it("removes the folder of a deleted calendar; a folder without a calendar uid and one that is still to move stay", async () => {
+  it("removes the folder of a deleted calendar; a folder without a calendar uid stays", async () => {
     const { internal, stub } = setup({ country: "DE" });
     stub.objects.set("public-holidays.0.gone", { type: "folder", common: { name: "Gone" }, native: { uid: "c9" } });
     stub.objects.set("public-holidays.0.gone.next", { type: "channel", common: { name: "next" } });
     stub.objects.set("public-holidays.0.mine", { type: "folder", common: { name: "Mine" }, native: {} });
-    // calendar c1 publishes under "cal" now — its old folder is the move master's work, never deleted here
-    stub.objects.set("public-holidays.0.old", { type: "folder", common: { name: "Old" }, native: { uid: "c1" } });
 
     await internal.onReady();
 
     expect(stub.objects.has("public-holidays.0.gone")).toBe(false);
     expect(stub.objects.has("public-holidays.0.gone.next")).toBe(false);
     expect(stub.objects.has("public-holidays.0.mine")).toBe(true);
-    expect(stub.objects.has("public-holidays.0.old")).toBe(true);
     // the run waits for the removal's report line before it stops
     expect(stub.delays).toHaveLength(1);
     expect(stub.stop).toHaveBeenCalledTimes(1);
-  });
-
-  it("leaves the tree of 0.20.x at the instance root alone — its move is the move master's", async () => {
-    const { internal, stub } = setup({ country: "DE" });
-    stub.objects.set("public-holidays.0.today", { type: "channel", common: { name: "today" } });
-    stub.objects.set("public-holidays.0.today.isHoliday", { type: "state", common: { name: "isHoliday" } });
-
-    await internal.onReady();
-
-    expect(stub.objects.has("public-holidays.0.today")).toBe(true);
-    expect(stub.objects.has("public-holidays.0.today.isHoliday")).toBe(true);
-    expect(stub.delays).toHaveLength(0);
   });
 
   it("a damaged calendar list changes nothing and ends the start as a settings error", async () => {

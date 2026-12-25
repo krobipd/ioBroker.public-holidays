@@ -1,9 +1,10 @@
 import * as utils from "@iobroker/adapter-core";
 import { I18n } from "@iobroker/adapter-core";
 import { join } from "node:path";
-import { reconcileCalendarTree } from "./lib/calendar-tree";
+import { movedAway, openMoves, reconcileCalendarTree, touchesOpen } from "./lib/calendar-tree";
 import { calendarName, hasLegacySettings, legacyCalendar, legacyTakeover, usableCalendars } from "./lib/calendars";
 import { configuredCountry, parseConfig } from "./lib/config";
+import { resumeMoves } from "./lib/datapoint-move";
 import { errText } from "./lib/err-text";
 import { KnownObjects } from "./lib/known-objects";
 import { errLine, oneLine } from "./lib/log-text";
@@ -15,7 +16,7 @@ import {
   emptyResult,
   logAvailableHolidays,
 } from "./lib/holiday-engine";
-import { pickHolidayLanguages, readCalendarList } from "./lib/holiday-shared";
+import { pickHolidayLanguages, readCalendarList, treeCalendars } from "./lib/holiday-shared";
 import { migrateNativeKeys, type NativeKeyMigration } from "./lib/native-key-migration";
 import { REPORT_MS } from "./lib/object-removal";
 import {
@@ -149,21 +150,31 @@ export class PublicHolidaysAdapter extends utils.Adapter {
         return;
       }
 
-      // The own tree, read once: every object write below is compared against it (fleet master).
-      const known = new KnownObjects(this);
-      await known.load();
-
-      this.log.debug("Computing holidays...");
-      const sysConfig = await getSystemConfig(this);
-
       // A setting that holds no list at all is damaged: creating, moving or deleting folders from it
-      // could take a user's tree away, so the run changes nothing — and ends as a settings error
-      // (fleet start-failure standard): one error line, a notification, and the instance waits for
-      // the user to save the settings.
+      // could take a user's tree away, so the run changes nothing — not even a move an earlier start
+      // left unfinished — and ends as a settings error (fleet start-failure standard): one error line,
+      // a notification, and the instance waits for the user to save the settings.
       const list = readCalendarList(this.config as Record<string, unknown>);
       if (!list) {
         throw new SettingsError(DAMAGED_LIST_TEXT);
       }
+
+      // A move an earlier start left unfinished is completed before the tree is read (fleet move
+      // master); then the own tree, read once: every object write below is compared against it, and
+      // it forgets every id a move takes away (fleet master). What could not be completed stays open:
+      // nothing is made, moved or deleted there in this run.
+      const known = new KnownObjects(this);
+      const open = openMoves(
+        this.namespace,
+        await resumeMoves(this, errText, {
+          remove: movedAway(known),
+          write: (id, obj) => known.replace(id, obj),
+        }),
+      );
+      await known.load();
+
+      this.log.debug("Computing holidays...");
+      const sysConfig = await getSystemConfig(this);
       if (list.length === 0) {
         this.log.warn(NO_CALENDAR_TEXT);
       }
@@ -188,18 +199,26 @@ export class PublicHolidaysAdapter extends utils.Adapter {
       }));
 
       // The tree follows the list before anything is published: the folder of a deleted calendar
-      // goes. A folder that moves (the tree of 0.20.x, a calendar with a new id) is the fleet's move
-      // master's work and stays untouched here (calendar-tree.ts).
-      await cleanupDeprecatedStates(this, known);
-      const changes = await reconcileCalendarTree(known, this.namespace, folders);
+      // goes, a folder whose calendar got a new id moves there, the tree of 0.20.x moves into the
+      // first calendar's folder (calendar-tree.ts); the pass says where each calendar lives now. The
+      // values are read after the moves, so a moved value that did not change is not written again.
+      await cleanupDeprecatedStates(this, known, id => touchesOpen(open, id));
+      const changes = await reconcileCalendarTree(this, known, treeCalendars(list), folders, open);
       const stored = await this.getStatesAsync(`${this.namespace}.*`);
 
       const results: Array<{ id: string; computed: ComputedHolidays }> = [];
-      for (const [i, calendar] of calendars.entries()) {
-        const computed = this.computeCalendar(calendar, sysConfig, systemCountry, systemCountryProblem);
-        await ensureCalendarObjects(known, folders[i]);
-        await publishCalendarStates(this, stored, calendar.id, computed);
-        results.push({ id: calendar.id, computed });
+      for (const [i, home] of changes.homes.entries()) {
+        const calendar = calendars[i];
+        if ("reason" in home) {
+          const position = list.indexOf(calendar.settings) + 1;
+          this.log.warn(skippedCalendarText({ position, reason: home.reason, id: calendar.id }));
+          continue;
+        }
+        const { id, elsewhere } = home;
+        const computed = this.computeCalendar({ ...calendar, id }, sysConfig, systemCountry, systemCountryProblem);
+        await ensureCalendarObjects(known, { ...folders[i], id }, elsewhere);
+        await publishCalendarStates(this, stored, id, computed, elsewhere);
+        results.push({ id, computed });
       }
 
       // Logged at info on every run — the start run and each daily schedule run — so the next

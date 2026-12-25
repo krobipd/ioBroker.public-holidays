@@ -49,6 +49,6 @@
   "ph_cal_moves_note": "Valores, divisões, funções, aliases e registo mudam juntos. Caminhos fixos em scripts tem de ajustar você mesmo.",
   "ph_tree_title": "Atenção: ao guardar, a árvore de objetos muda",
   "ph_tree_moves": "%s passa a %s",
-  "ph_tree_deleted": "%s é eliminada (calendário “%s”)",
+  "ph_tree_deleted": "%s é eliminada (calendário “%s”); para os pontos de dados registados ou utilizados por outro adaptador aplicam-se as definições em “Eliminar pontos de dados”",
   "ph_tree_note": "Caminhos fixos em scripts tem de ajustar você mesmo."
 }

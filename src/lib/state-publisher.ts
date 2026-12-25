@@ -62,9 +62,14 @@ const DEPRECATED_OBJECTS = [
  *
  * @param adapter the adapter instance
  * @param known the adapter's own object tree, loaded
+ * @param untouchable whether an id belongs to a move that is still open — nothing is deleted there
  */
-export async function cleanupDeprecatedStates(adapter: ioBroker.Adapter, known: KnownObjects): Promise<void> {
-  for (const id of DEPRECATED_OBJECTS) {
+export async function cleanupDeprecatedStates(
+  adapter: ioBroker.Adapter,
+  known: KnownObjects,
+  untouchable: (id: string) => boolean = () => false,
+): Promise<void> {
+  for (const id of DEPRECATED_OBJECTS.filter(old => !untouchable(old))) {
     try {
       // A calendar folder may carry one of these names ("info", "aftertomorrow"): a folder is never
       // one of the old objects, which were channels and states.
@@ -209,26 +214,72 @@ export interface CalendarFolder {
 }
 
 /**
+ * The channels of a calendar that do not live below its folder: channel → the id it lives under, or
+ * undefined while nothing is written for it (a move that is still open).
+ */
+export type ElsewhereChannels = ReadonlyMap<string, string | undefined>;
+
+/** Every channel below the folder — every calendar but one whose tree of 0.20.x could not move. */
+const NONE_ELSEWHERE: ElsewhereChannels = new Map();
+
+/**
+ * Where an object of a calendar lives.
+ *
+ * @param folderId the calendar's folder id
+ * @param rel the channel, or the channel and its field
+ * @param elsewhere the channels that do not live below the folder
+ * @returns the id below the instance, undefined when nothing is written for its channel
+ */
+function placeOf(folderId: string, rel: string, elsewhere: ElsewhereChannels): string | undefined {
+  const [channel, ...field] = rel.split(".");
+  const root = elsewhere.has(channel) ? elsewhere.get(channel) : `${folderId}.${channel}`;
+  return root === undefined ? undefined : [root, ...field].join(".");
+}
+
+/**
+ * Create or bring up to date the folder object of one calendar — before anything moves into it, and
+ * ahead of its 17 objects.
+ *
+ * @param known the adapter's own object tree
+ * @param folder the calendar's folder
+ */
+export async function ensureCalendarFolder(known: KnownObjects, folder: CalendarFolder): Promise<void> {
+  await known.extend(folder.id, { type: "folder", common: { name: folder.name }, native: { uid: folder.uid } });
+}
+
+/**
  * Create or bring up to date one calendar folder and its 17 objects. Each write goes through the tree
  * read once at the start of the run (fleet master `known-objects.ts`) and reaches the database only
  * when it changes something — an unchanged daily run writes no object.
  *
  * `extendObject` (never `setObject`): the objects carry user-owned side data — history/logging
  * settings live in `common.custom` — and a full write would drop it. The folder carries the
- * calendar's uid in `native`, so a folder whose id the user changed is found again and moved.
+ * calendar's uid in `native`, so the folder of a calendar that got a new id is found again and moved.
+ * The folder itself is left alone while every channel lives elsewhere — it may be the user's.
  *
  * @param known the adapter's own object tree, loaded
  * @param folder the calendar's folder
+ * @param elsewhere the channels that do not live below the folder
  */
-export async function ensureCalendarObjects(known: KnownObjects, folder: CalendarFolder): Promise<void> {
-  await known.extend(folder.id, { type: "folder", common: { name: folder.name }, native: { uid: folder.uid } });
+export async function ensureCalendarObjects(
+  known: KnownObjects,
+  folder: CalendarFolder,
+  elsewhere: ElsewhereChannels = NONE_ELSEWHERE,
+): Promise<void> {
+  if (elsewhere.size < CALENDAR_CHANNELS.length) {
+    await ensureCalendarFolder(known, folder);
+  }
   for (const o of CALENDAR_OBJECTS) {
+    const id = placeOf(folder.id, o.rel, elsewhere);
+    if (id === undefined) {
+      continue;
+    }
     const common = {
       ...o.common,
       name: tName(o.name),
       ...(o.desc ? { desc: tName(o.desc) } : {}),
     };
-    await known.extend(`${folder.id}.${o.rel}`, { type: o.type, common });
+    await known.extend(id, { type: o.type, common });
   }
 }
 
@@ -246,19 +297,22 @@ export type StoredStates = Record<string, ioBroker.State | null | undefined>;
  * @param stored the run's bulk read of the own states
  * @param id the calendar's folder id
  * @param computed the result to publish
+ * @param elsewhere the channels that do not live below the folder
  */
 export async function publishCalendarStates(
   adapter: ioBroker.Adapter,
   stored: StoredStates,
   id: string,
   computed: ComputedHolidays,
+  elsewhere: ElsewhereChannels = NONE_ELSEWHERE,
 ): Promise<void> {
   const publish = async (rel: string, val: string | boolean | number): Promise<void> => {
-    const current = stored[`${adapter.namespace}.${id}.${rel}`];
-    if (current?.val === val && current.ack && !current.q) {
+    const place = placeOf(id, rel, elsewhere);
+    const current = place === undefined ? undefined : stored[`${adapter.namespace}.${place}`];
+    if (place === undefined || (current?.val === val && current.ack && !current.q)) {
       return;
     }
-    await adapter.setState(`${id}.${rel}`, { val, ack: true });
+    await adapter.setState(place, { val, ack: true });
   };
   for (const ch of DAY_CHANNELS) {
     for (const field of DAY_FIELDS) {

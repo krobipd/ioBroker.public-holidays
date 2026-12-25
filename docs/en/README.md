@@ -52,9 +52,10 @@ Germany North Rhine-Westphalia public holidays side by side in one instance.
   save, the move shows in yellow under the folder and below the list, and a red box right above the Save
   button lists every folder that moves or is deleted. Fixed paths in scripts you have to adjust yourself.
 - **A deleted calendar** takes its folder with everything below it. The two options under **Deleting
-  datapoints** decide what happens to a datapoint you record (history, sql, influxdb): with **Delete
-  datapoints with recording** on (the default) it is deleted too, with it off it stays and is counted in
-  the log; **Delete the recorded data too** also deletes its recorded data first.
+  datapoints** decide what happens to a datapoint you record (history, sql, influxdb) or another adapter
+  such as telegram uses: with **Delete datapoints** on (the default) it is deleted too, with it off it
+  stays and the log names it; **Delete the history data too** also deletes its values stored in history,
+  sql or influxdb.
 
 **Update from 0.20.x:** the first start after the update takes the previous settings into the first
 calendar, and the data points move into its folder — for example `public-holidays.0.today.isHoliday` →

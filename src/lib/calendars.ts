@@ -10,6 +10,7 @@ import {
   readTrimmed,
   standardIdOf,
   standardNameOf,
+  treeCalendars,
 } from "./holiday-shared";
 import type { NativeKeyRename } from "./native-key-migration";
 import type { Calendar } from "./types";
@@ -127,8 +128,11 @@ export function calendarName(settings: Record<string, unknown>, systemCountry: s
 export interface SkippedCalendar {
   /** Its position in the list, from 1. */
   position: number;
-  /** `id`: no usable id; `duplicate`: a calendar before it holds the id. */
-  reason: "id" | "duplicate";
+  /**
+   * `id`: no usable id; `duplicate`: a calendar before it holds the id; `occupied`: something else lives where its
+   * folder belongs; `moving`: an interrupted move of its datapoints is still open.
+   */
+  reason: "id" | "duplicate" | "occupied" | "moving";
   /** The stored id, as far as it is text. */
   id: string;
 }
@@ -146,19 +150,14 @@ export function usableCalendars(list: readonly Record<string, unknown>[]): {
 } {
   const calendars: Calendar[] = [];
   const skipped: SkippedCalendar[] = [];
-  const seen = new Set<string>();
+  const tree = treeCalendars(list);
   list.forEach((settings, index) => {
-    const id = settings.id;
-    if (!isCalendarId(id)) {
-      skipped.push({ position: index + 1, reason: "id", id: typeof id === "string" ? id : "" });
-      return;
+    const { uid, id, usable } = tree[index];
+    if (usable) {
+      calendars.push({ uid, id, settings });
+    } else {
+      skipped.push({ position: index + 1, reason: isCalendarId(id) ? "duplicate" : "id", id });
     }
-    if (seen.has(id)) {
-      skipped.push({ position: index + 1, reason: "duplicate", id });
-      return;
-    }
-    seen.add(id);
-    calendars.push({ uid: typeof settings.uid === "string" ? settings.uid : "", id, settings });
   });
   return { calendars, skipped };
 }

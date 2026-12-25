@@ -187,6 +187,33 @@ describe("treeChanges — what saving changes in the object tree", () => {
     expect(treeChanges(saved, [saved[0], auto({ uid: "c3", id: "two" })])).toEqual({ moves: [], removals: [] });
   });
 
+  it("a folder follows its calendar, never the id: a chain lists both moves", () => {
+    // c1 takes the id c2 held so far, c2 has a new one — each folder goes with its own calendar
+    const edited = [auto({ uid: "c1", id: "two" }), auto({ uid: "c2", id: "three" })];
+    expect(treeChanges(saved, edited)).toEqual({
+      moves: [
+        { uid: "c1", from: "one", to: "two" },
+        { uid: "c2", from: "two", to: "three" },
+      ],
+      removals: [],
+    });
+  });
+
+  it("two calendars that swapped their ids swap their folders", () => {
+    const edited = [auto({ uid: "c1", id: "two" }), auto({ uid: "c2", id: "one" })];
+    expect(treeChanges(saved, edited).moves).toEqual([
+      { uid: "c1", from: "one", to: "two" },
+      { uid: "c2", from: "two", to: "one" },
+    ]);
+  });
+
+  it("the folder of a deleted calendar goes when the calendar taking its id brings its own", () => {
+    expect(treeChanges(saved, [auto({ uid: "c1", id: "two" })])).toEqual({
+      moves: [{ uid: "c1", from: "one", to: "two" }],
+      removals: [{ id: "two", name: "Two" }],
+    });
+  });
+
   it("an id that cannot be saved moves nothing yet", () => {
     expect(treeChanges(saved, [auto({ uid: "c1", id: "" }), saved[1]]).moves).toEqual([]);
   });

@@ -123,6 +123,12 @@ export const NO_CALENDAR_TEXT = "No calendar is set up — add one in the adapte
  * @returns the warning
  */
 export function skippedCalendarText(skipped: SkippedCalendar): string {
+  if (skipped.reason === "occupied") {
+    return `Calendar ${skipped.position} cannot use the folder '${oneLine(skipped.id)}', other datapoints already live there — skipped; remove them or correct the calendar list in the adapter settings`;
+  }
+  if (skipped.reason === "moving") {
+    return `Calendar ${skipped.position} ('${oneLine(skipped.id)}') is skipped in this run, the move of its datapoints is not complete yet — the next start tries again`;
+  }
   return skipped.reason === "id"
     ? `Calendar ${skipped.position} has no valid id${skipped.id ? ` ('${oneLine(skipped.id)}')` : ""} — skipped; open the adapter settings`
     : `Calendar ${skipped.position} uses the id '${oneLine(skipped.id)}' of a calendar above it — skipped; open the adapter settings`;

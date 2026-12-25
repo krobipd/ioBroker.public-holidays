@@ -115,6 +115,12 @@ describe("the texts of several calendars", () => {
     expect(skippedCalendarText({ position: 3, reason: "duplicate", id: "cal" })).toBe(
       "Calendar 3 uses the id 'cal' of a calendar above it — skipped; open the adapter settings",
     );
+    expect(skippedCalendarText({ position: 2, reason: "occupied", id: "cal" })).toBe(
+      "Calendar 2 cannot use the folder 'cal', other datapoints already live there — skipped; remove them or correct the calendar list in the adapter settings",
+    );
+    expect(skippedCalendarText({ position: 2, reason: "moving", id: "cal" })).toBe(
+      "Calendar 2 ('cal') is skipped in this run, the move of its datapoints is not complete yet — the next start tries again",
+    );
   });
 
   it("the one summary line names every calendar in list order", () => {

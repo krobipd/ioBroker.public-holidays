@@ -70,12 +70,12 @@ Before you save, a folder that would move shows in yellow under it and below the
 right above the Save button lists every folder that moves or is deleted.
 
 **Deleting datapoints:** a deleted calendar takes its folder with everything below it. Two options decide
-what happens to a datapoint you record (history, sql, influxdb):
+what happens to a datapoint you record (history, sql, influxdb) or another adapter such as telegram uses:
 
-| Setting                          | Description                                                                                    |
-| -------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Delete datapoints with recording | On (default): it is deleted too. Off: it stays and is counted in the log — check it manually.  |
-| Delete the recorded data too     | Shown when the option above is on: each recording instance deletes the datapoint's data first. |
+| Setting                     | Description                                                                                           |
+| --------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Delete datapoints           | On (default): it is deleted too. Off: it stays, and the log names it.                                 |
+| Delete the history data too | Shown when the option above is on: the values stored in history, sql or influxdb are deleted as well. |
 
 ## Calendar IDs
 
@@ -158,6 +158,7 @@ Holidays that last several days (New Year holidays in Russia, Chuseok, Tết, Ei
 - Changed: English holiday names use the typographic apostrophe (New Year’s Day instead of New Year's Day) — check scripts that compare names.
 - Changed: Holidays carry the country's own names — "Christtag" and "Stefanitag" in Austria, "Stephanstag" in Switzerland, "Labor Day" in the US.
 - Changed: Requires js-controller 8.0.2 and Admin 8.3.27, the current stable.
+- Improved: An update or a changed calendar ID moves the datapoints into the new folder — values, recordings, rooms and functions stay with them.
 - New: Two settings decide what happens to a recorded datapoint when its calendar is deleted.
 - Improved: A calendar list in the settings that cannot be read now shows a notification in the admin.
 - Improved: An excluded holiday stays excluded when newer holiday data only changes the rule behind it.

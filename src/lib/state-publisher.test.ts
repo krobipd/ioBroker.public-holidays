@@ -318,4 +318,21 @@ describe("publishCalendarStates", () => {
     await publishCalendarStates(adapter as any, await bulk(adapter), "at-bank", makeComputed());
     expect(adapter.setState).toHaveBeenCalledTimes(12);
   });
+
+  it("a channel that lives elsewhere is written there, one without a place not at all", async () => {
+    const adapter = makeMockAdapter();
+    const elsewhere = new Map([
+      ["today", "today"],
+      ["next", undefined],
+    ]);
+    await publishCalendarStates(adapter as any, await bulk(adapter), FOLDER.id, makeComputed(), elsewhere);
+    const f = FOLDER.id;
+    expect(Object.keys(adapter.states).sort()).toEqual(
+      [
+        "today.name",
+        "today.isHoliday",
+        ...["yesterday", "tomorrow", "dayAfterTomorrow"].flatMap(ch => [`${f}.${ch}.name`, `${f}.${ch}.isHoliday`]),
+      ].sort(),
+    );
+  });
 });
