@@ -188,6 +188,26 @@ describe("ensureCalendarObjects", () => {
     expect((adapter.objects[FOLDER.id] as any).common.name).toBe("Bavaria");
   });
 
+  it("a channel that lives elsewhere is made there, one without a place not at all, the folder only for its own", async () => {
+    const some = new Map([
+      ["today", "today"],
+      ["next", undefined],
+    ]);
+    await ensureCalendarObjects(await adapter.known(), FOLDER, some);
+    const below = ["yesterday", "tomorrow", "dayAfterTomorrow"].flatMap(ch => [ch, `${ch}.name`, `${ch}.isHoliday`]);
+    expect(Object.keys(adapter.objects).sort()).toEqual(
+      [FOLDER.id, "today", "today.name", "today.isHoliday", ...below.map(rel => `${FOLDER.id}.${rel}`)].sort(),
+    );
+
+    // every channel elsewhere: the folder at that id is the user's and stays as it is
+    const mine = { type: "folder", common: { name: "Mine" }, native: {} };
+    const other = makeMockAdapter({ [FOLDER.id]: mine });
+    const all = new Map(["today", "yesterday", "tomorrow", "dayAfterTomorrow", "next"].map(ch => [ch, ch]));
+    await ensureCalendarObjects(await other.known(), FOLDER, all);
+    expect(other.objects[FOLDER.id]).toEqual(mine);
+    expect(Object.keys(other.objects).sort()).toEqual([FOLDER.id, ...CALENDAR_OBJECTS.map(o => o.rel)].sort());
+  });
+
   it("keeps the user's recording settings on an object it brings up to date", async () => {
     await ensureCalendarObjects(await adapter.known(), FOLDER);
     const id = `${FOLDER.id}.today.isHoliday`;

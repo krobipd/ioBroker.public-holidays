@@ -117,6 +117,7 @@ describe("list operations", () => {
   it("a new uid is above every uid of the list and of the saved list", () => {
     expect(nextUid(list, [])).toBe("c3");
     expect(nextUid([list[0]], [...list, auto({ uid: "c7" })])).toBe("c8");
+    expect(nextUid([auto({ uid: "c7" }), list[0]], [])).toBe("c8");
     expect(nextUid([], [])).toBe("c1");
   });
 

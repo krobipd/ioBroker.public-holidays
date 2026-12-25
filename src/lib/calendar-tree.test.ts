@@ -260,6 +260,37 @@ describe("reconcileCalendarTree", () => {
     expect(ids(adapter)).toEqual(["de-by-public", "de-by-public.today"]);
   });
 
+  it("the folder of a deleted calendar goes when the calendar taking its id brings its own", async () => {
+    const { adapter, known } = await tree({
+      "at-bank": folder("c2"),
+      "at-bank.next": channel,
+      "de-by-public": folder("c1"),
+      "de-by-public.today": channel,
+    });
+    const { calendars, folders } = run([{ uid: "c2", id: "de-by-public" }]);
+    expect(await reconcileCalendarTree(adapter, known, calendars, folders, [])).toEqual({
+      homes: [at("de-by-public")],
+      removed: ["de-by-public"],
+    });
+    expect(ids(adapter)).toEqual(["de-by-public", "de-by-public.next"]);
+    expect(adapter.objects.get(`${NS}.de-by-public`)?.native).toEqual({ uid: "c2" });
+  });
+
+  it("of two folders with one uid the one at the calendar's id is its own, the other goes", async () => {
+    const { adapter, known } = await tree({
+      a: folder("c1"),
+      "a.today": channel,
+      cal: folder("c1"),
+      "cal.next": channel,
+    });
+    const { calendars, folders } = run([{ uid: "c1", id: "cal" }]);
+    expect(await reconcileCalendarTree(adapter, known, calendars, folders, [])).toEqual({
+      homes: [at("cal")],
+      removed: ["a"],
+    });
+    expect(ids(adapter)).toEqual(["cal", "cal.next"]);
+  });
+
   it("a folder whose uid is empty belongs to no calendar and goes", async () => {
     const { adapter, known } = await tree({ odd: { type: "folder", native: { uid: "" } } });
     const { calendars, folders } = run([{ uid: "c1", id: "cal" }]);
