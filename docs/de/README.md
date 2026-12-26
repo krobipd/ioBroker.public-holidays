@@ -96,9 +96,12 @@ Fünf Typen lassen sich unabhängig voneinander aktivieren:
 | --------------------- | -------------------------------------------------------------------------------------- |
 | Gesetzliche Feiertage | Die staatlich festgelegten Feiertage. Standardmäßig aktiv.                             |
 | Bankfeiertage         | Tage, an denen Banken und Ämter schließen, die aber keine gesetzlichen Feiertage sind. |
-| Schulferien           | Ferientage der Schulen.                                                                |
+| Schulfreie Tage       | Tage, an denen die Schulen geschlossen sind — z. B. Buß- und Bettag in Bayern.         |
 | Optionale Feiertage   | Tage, die nur für einen Teil der Bevölkerung frei sind.                                |
 | Gedenktage            | Gedenk- und Aktionstage ohne arbeitsfreie Wirkung — z. B. Muttertag.                   |
+
+Die Schulferien eines Landes sind nicht enthalten. Nur für Victoria (Australien) und Israel führt die
+Feiertagsbibliothek unter den schulfreien Tagen auch mehrtägige Einträge.
 
 Fallen zwei Feiertage auf denselben Tag, entscheiden drei Regeln in dieser Reihenfolge, welcher
 Name gemeldet wird:
@@ -139,7 +142,7 @@ Feiertag. Mit aktivierter Option nimmt der Adapter ihn als eigenen Feiertag auf,
 Das Wochenende ist das des Landes: Wo es auf Freitag und Samstag fällt (Israel, Saudi-Arabien,
 Ägypten, Bangladesch …), überbrückt ein Mittwochs-Feiertag den Donnerstag, und ein Freitag wird nie
 Brückentag. Einen Brückentag lösen nur ganztägige gesetzliche und Bankfeiertage aus — Gedenktage,
-Schulferien, optionale Feiertage und Halbtags-Einträge wie Heiligabend ab 14 Uhr nicht. Ein
+schulfreie Tage, optionale Feiertage und Halbtags-Einträge wie Heiligabend ab 14 Uhr nicht. Ein
 einzelner Mittwochs-Feiertag erzeugt bei einem Wochenende Samstag + Sonntag keinen: bis zum
 Wochenende wären zwei Fehltage nötig. Ein Brückentag überschreibt nie einen echten Feiertag und
 erzeugt nie weitere Brückentage; ein Tag, auf dem nur ein Feiertag eines abgeschalteten Typs liegt,

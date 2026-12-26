@@ -8,7 +8,7 @@
   "ph_hc_types_title": "Types de jours fériés",
   "ph_hc_type_public": "Jours fériés légaux",
   "ph_hc_type_bank": "Jours fériés bancaires",
-  "ph_hc_type_school": "Vacances scolaires",
+  "ph_hc_type_school": "Jours sans école",
   "ph_hc_type_optional": "Jours fériés optionnels",
   "ph_hc_type_observance": "Jours commémoratifs",
   "ph_hc_types_none": "Aucun type de jour férié sélectionné — l'adaptateur ne signalera aucun jour férié",

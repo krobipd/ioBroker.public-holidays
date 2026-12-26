@@ -92,9 +92,12 @@ Five types can be enabled independently:
 | ---------- | ------------------------------------------------------------------------------------ |
 | Public     | Statutory public holidays. Enabled by default.                                       |
 | Bank       | Days on which banks and public offices are closed but which are not public holidays. |
-| School     | School holidays.                                                                     |
+| School     | Days on which schools are closed — e.g. the Day of Repentance in Bavaria.            |
 | Optional   | Days that are a holiday only for parts of the population.                            |
 | Observance | Commemorative days that are not days off — e.g. Mother's Day.                        |
+
+The school holidays of a country are not included. Only for Victoria (Australia) and Israel does the
+holiday library list entries of several days among the days off school.
 
 If two holidays fall on the same day, three rules decide which name is reported, in this order:
 
@@ -131,8 +134,8 @@ language. With a Saturday + Sunday weekend:
 
 The weekend is your country's own: where it falls on Friday and Saturday (Israel, Saudi Arabia,
 Egypt, Bangladesh …) a Wednesday holiday bridges the Thursday, and a Friday is never a bridge day.
-Only public and bank holidays that last the whole day start a bridge day — observances, school and
-optional holidays and part-day entries such as Christmas Eve from 14:00 do not. A Wednesday holiday
+Only public and bank holidays that last the whole day start a bridge day — observances, days off
+school, optional holidays and part-day entries such as Christmas Eve from 14:00 do not. A Wednesday holiday
 alone creates none with a Saturday + Sunday weekend: reaching the weekend would need two days off. A
 bridge day never overwrites a real holiday, and it never creates further bridge days; a day that
 carries only a holiday of a type you switched off counts as a working day.

@@ -8,7 +8,7 @@
   "ph_hc_types_title": "节假日类型",
   "ph_hc_type_public": "法定假日",
   "ph_hc_type_bank": "银行假日",
-  "ph_hc_type_school": "学校假期",
+  "ph_hc_type_school": "学校休息日",
   "ph_hc_type_optional": "可选假日",
   "ph_hc_type_observance": "纪念日",
   "ph_hc_types_none": "未选择任何假日类型——适配器将不会报告任何假日",

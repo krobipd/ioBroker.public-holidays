@@ -8,7 +8,7 @@
   "ph_hc_types_title": "Feiertagstypen",
   "ph_hc_type_public": "Gesetzliche Feiertage",
   "ph_hc_type_bank": "Bankfeiertage",
-  "ph_hc_type_school": "Schulferien",
+  "ph_hc_type_school": "Schulfreie Tage",
   "ph_hc_type_optional": "Optionale Feiertage",
   "ph_hc_type_observance": "Gedenktage",
   "ph_hc_types_none": "Kein Feiertagstyp gewählt — der Adapter meldet keine Feiertage",

@@ -8,7 +8,7 @@
   "ph_hc_types_title": "Holiday types",
   "ph_hc_type_public": "Public holidays",
   "ph_hc_type_bank": "Bank holidays",
-  "ph_hc_type_school": "School holidays",
+  "ph_hc_type_school": "Days off school",
   "ph_hc_type_optional": "Optional holidays",
   "ph_hc_type_observance": "Observance days",
   "ph_hc_types_none": "No holiday type is selected — the adapter will not report any holidays",
