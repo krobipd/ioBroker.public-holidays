@@ -18,7 +18,8 @@ vi.mock("date-holidays", () => {
     day: "06-19",
   };
   const NEW_YEAR = { name: "New Year", rule: "01-01", day: "01-01" };
-  // Like the real library, a key in mixed case (`Timaru`, `Westland`, `Xy`) loads nothing of its own.
+  // Like the real library, a key in mixed case (`Timaru`, `Westland`, `Xy`) loads nothing of its own, and a state or
+  // region it does not know gets the holidays of the broader area.
   const AREAS: Record<string, Entry[]> = {
     // "06-19" is the rule of another holiday in Texas
     US: [JUNETEENTH],
@@ -51,7 +52,11 @@ vi.mock("date-holidays", () => {
   class Holidays {
     private readonly entries: Entry[];
     constructor(...area: (string | undefined)[]) {
-      this.entries = AREAS[area.filter(Boolean).join("/")] ?? [];
+      const path = area.filter(Boolean);
+      while (path.length > 1 && !(path.join("/") in AREAS)) {
+        path.pop();
+      }
+      this.entries = AREAS[path.join("/")] ?? [];
     }
     getCountries(): Record<string, string> {
       return below("");
@@ -166,6 +171,18 @@ describe("an area the library cannot compute", () => {
     expect((await run(area, day)).problems).toEqual([
       expect.stringContaining(`date-holidays cannot load '${key}' (library defect)`),
     ]);
+  });
+
+  it.each([
+    ["region", "NZ/CAN/Timaru", "NZ/CAN/Nowhere"],
+    ["state", "NZ/Westland", "NZ/Nowhere"],
+    ["country", "Xy", "Qq"],
+  ])("a %s that does not exist gets another warning", async (_level, area, unknown) => {
+    const warnings = async (of: string): Promise<string[]> =>
+      (await run(of, day)).problems.map(line => line.replaceAll(of.split("/").pop() ?? "", ""));
+    const [uncomputable, missing] = [await warnings(area), await warnings(unknown)];
+    expect(missing).toHaveLength(1);
+    expect(uncomputable).not.toEqual(missing);
   });
 
   it("no warning for an area it computes", async () => {

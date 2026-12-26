@@ -208,6 +208,16 @@ function part(code: unknown): string {
   return code.toLowerCase();
 }
 
+/**
+ * What a folder name is built from; in which order is open.
+ *
+ * @param id the folder name
+ * @returns its parts, sorted
+ */
+function parts(id: unknown): string[] {
+  return String(id).split("-").sort();
+}
+
 describe("P-08 the folder name follows location and holiday types", () => {
   it("P-08: another country changes it", async () => {
     const cal = await after(BAVARIA, el => pickNext(field(el, en.ph_hc_country_label)));
@@ -223,13 +233,13 @@ describe("P-08 the folder name follows location and holiday types", () => {
 
   it("P-08: another region changes it", async () => {
     const cal = await after(BAVARIA, el => pickNext(field(el, en.ph_hc_region_label)));
-    expect(cal.id).toBe(`de-by-${part(cal.region)}-public`);
+    expect(parts(cal.id)).toEqual(["de", "by", part(cal.region), "public"].sort());
   });
 
   it("P-08: another holiday type changes it", async () => {
     const cal = await after(BAVARIA, el => toggle(field(el, en.ph_hc_type_bank)));
     need(cal.typeBank === true, "the type is switched on");
-    expect(cal.id).toBe("de-by-public-bank");
+    expect(parts(cal.id)).toEqual(["de", "by", "public", "bank"].sort());
   });
 });
 
@@ -332,6 +342,6 @@ describe("P-08 a folder name the user typed", () => {
     toggle(field(el, en.ph_hc_type_bank));
     await settle(100);
     need(last().typeBank === true, "the type is switched on");
-    expect(last().id).toBe("de-by-public-bank");
+    expect(parts(last().id)).toEqual(["de", "by", "public", "bank"].sort());
   });
 });

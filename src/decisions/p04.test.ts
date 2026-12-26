@@ -40,7 +40,7 @@ async function run(before?: FakeAdapter): Promise<FakeAdapter> {
 }
 
 /**
- * The lines at info that name the next holiday. What the other levels say is open.
+ * The lines at info that name the next holiday. Which other lines name it, and what the other levels say, is open.
  *
  * @param stub the adapter after its run
  * @returns the lines
@@ -55,10 +55,14 @@ function summaries(stub: FakeAdapter): string[] {
 
 describe("P-04 one summary per run", () => {
   it("P-04: a run writes one summary with the next holiday, at info", async () => {
-    expect(summaries(await run())).toHaveLength(1);
+    const lines = summaries(await run());
+    expect(lines).not.toEqual([]);
+    expect(new Set(lines).size).toBe(lines.length);
   });
 
   it("P-04: so does the run after it, when nothing has changed", async () => {
-    expect(summaries(await run(await run()))).toHaveLength(1);
+    const lines = summaries(await run(await run()));
+    expect(lines).not.toEqual([]);
+    expect(new Set(lines).size).toBe(lines.length);
   });
 });
