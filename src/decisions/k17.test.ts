@@ -90,17 +90,13 @@ async function about(area: string): Promise<string[]> {
 }
 
 describe("K17 an area the library cannot compute that a calendar already has", () => {
+  // Other lines about the area are open; one has to be there that neither an unknown nor a computable area gets.
   it.each([
-    ["region", "NZ/CAN/Timaru", "NZ/CAN/Nowhere"],
-    ["state", "NZ/Westland", "NZ/Nowhere"],
-    ["country", "Xy", "Qq"],
-  ])("K17: the log says so for a %s, not that it does not exist", async (_level, area, unknown) => {
-    const other = await about(unknown);
-    expect((await about(area)).filter(line => !other.includes(line))).not.toEqual([]);
-  });
-
-  it("K17: the log says nothing of the kind for an area the library computes", async () => {
-    const computed = await about("NZ/CAN/CHC");
-    expect((await about("NZ/CAN/Timaru")).filter(line => computed.includes(line))).toEqual([]);
+    ["region", "NZ/CAN/Timaru", "NZ/CAN/Nowhere", "NZ/CAN/CHC"],
+    ["state", "NZ/Westland", "NZ/Nowhere", "NZ/CAN"],
+    ["country", "Xy", "Qq", "NZ"],
+  ])("K17: the log says so for a %s, and only for such a one", async (_level, area, unknown, computed) => {
+    const others = [...(await about(unknown)), ...(await about(computed))];
+    expect((await about(area)).filter(line => !others.includes(line))).not.toEqual([]);
   });
 });
