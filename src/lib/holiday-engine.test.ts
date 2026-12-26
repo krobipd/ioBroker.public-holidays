@@ -392,6 +392,12 @@ describe("multi-day holidays count on every day", () => {
     expect(result.next).toMatchObject({ name: "New Year Holiday", date: "2026-01-04", daysUntil: 1 });
   });
 
+  it("the last day of a multi-day holiday: next is the following holiday, with the days until it (RU)", () => {
+    const result = compute(makeConfig({ country: "RU" }), ["en"], { referenceDate: makeDate("2026-01-08") });
+    expect(result.today.isHoliday).toBe(true);
+    expect(result.next).toMatchObject({ date: "2026-02-23", daysUntil: 46 });
+  });
+
   it("the day before a multi-day holiday: next is its first day", () => {
     const result = compute(makeConfig({ country: "KR" }), ["en"], { referenceDate: makeDate("2026-09-23") });
     expect(result.next).toMatchObject({ name: "Korean Thanksgiving", date: "2026-09-24", daysUntil: 1 });

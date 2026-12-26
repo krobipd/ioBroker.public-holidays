@@ -1,43 +1,85 @@
 // K3 — the admin card and the adapter compute with the same functions; the preview shows exactly what is published.
-// The adapter half: what the runtime publishes is the day list of the shared builder the card previews with.
-import { describe, expect, it } from "vitest";
-import { computeHolidays } from "../lib/holiday-engine";
-import { bridgeDayName, buildScopeDays, shiftKey, toDateKey } from "../lib/holiday-shared";
+// The adapter half: what is published is the day list of the shared builder, called with the calendar's settings. The card
+// half (src-admin/src/decisions/k3.test.tsx) holds the preview against the same builder with the same settings.
+import { describe, expect, it, vi } from "vitest";
+import type * as Shared from "../lib/holiday-shared";
 
-const HOLIDAYS = [
-  { date: "2026-05-14 00:00:00", name: "Ascension Day", type: "public", rule: "easter 39" },
-  { date: "2026-05-25 00:00:00", name: "Whit Monday", type: "public", rule: "easter 50" },
-];
-const SOURCE = { getHolidays: (y: number) => HOLIDAYS.filter(h => h.date.startsWith(`${y}-`)) };
-const OPTIONS = { types: ["public"], excludes: [], bridgeDays: true, country: "DE" };
+type Build = typeof Shared.buildScopeDays;
 
-describe("K3 runtime and card build the same day list", () => {
-  for (const language of ["de", "en", "fr"]) {
-    it(`K3: every published day equals the shared builder's day (system language ${language})`, () => {
-      const referenceDate = new Date(2026, 4, 14, 12);
-      const result = computeHolidays(
-        SOURCE as unknown as Parameters<typeof computeHolidays>[0],
-        {
-          country: "DE",
-          state: "",
-          region: "",
-          holidayTypes: ["public"],
-          excludeHolidays: [],
-          includeBridgeDays: true,
-        },
-        { referenceDate, systemLanguage: language },
-      );
-      const { days } = buildScopeDays(SOURCE, 2026, { ...OPTIONS, bridgeName: bridgeDayName(language) });
-      const today = toDateKey(referenceDate);
-      const day = (offset: number): { name: string; isHoliday: boolean } => {
-        const d = days.get(shiftKey(today, offset));
-        return d ? { name: d.name, isHoliday: true } : { name: "", isHoliday: false };
-      };
-      expect(result.yesterday).toEqual(day(-1));
-      expect(result.today).toEqual(day(0));
-      expect(result.tomorrow).toEqual(day(1));
-      expect(result.tomorrow.name).toBe(bridgeDayName(language));
-      expect(result.dayAfterTomorrow).toEqual(day(2));
+/** What the shared builder was asked for and what it answered, call by call. */
+const calls = vi.hoisted(() => [] as { options: Parameters<Build>[2]; days: ReturnType<Build>["days"] }[]);
+
+vi.mock("../lib/holiday-shared", async importOriginal => {
+  const shared = await importOriginal<typeof Shared>();
+  const buildScopeDays: Build = (source, year, options) => {
+    const result = shared.buildScopeDays(source, year, options);
+    calls.push({ options, days: result.days });
+    return result;
+  };
+  return { ...shared, buildScopeDays };
+});
+
+vi.mock("@iobroker/adapter-core", async () => {
+  const { FakeAdapter } = await import("../lib/adapter-fake.js");
+  class StubAdapter extends FakeAdapter {}
+  return {
+    Adapter: StubAdapter,
+    I18n: { init: vi.fn(() => Promise.resolve()), getTranslatedObject: (key: string) => ({ en: key }) },
+  };
+});
+
+import type { FakeAdapter } from "../lib/adapter-fake";
+import * as mainModule from "../main";
+
+/**
+ * One run on Ascension Day 2026, a Thursday, with a German calendar.
+ *
+ * @returns the value of a state of the calendar, by its relative id
+ */
+async function run(): Promise<(rel: string) => unknown> {
+  calls.length = 0;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 4, 14, 0, 0, 30));
+  try {
+    const stub = new mainModule.PublicHolidaysAdapter() as unknown as FakeAdapter;
+    const calendar = { uid: "a1", id: "cal-a", name: "cal-a", nameAuto: false, country: "DE" };
+    const settings = { typePublic: true, typeBank: true, excludeHolidays: ["05-01"], includeBridgeDays: true };
+    stub.config = { calendars: [{ ...calendar, ...settings }] };
+    stub.objects.set("system.adapter.public-holidays.0", {
+      type: "instance",
+      common: { mode: "schedule", schedule: "0 0 * * *" },
+      native: {},
     });
+    await stub.emit("ready");
+    return rel => stub.states.get(`${stub.namespace}.cal-a.${rel}`)?.val;
+  } finally {
+    vi.useRealTimers();
   }
+}
+
+describe("K3 the adapter publishes the day list of the shared builder", () => {
+  it("K3: the builder computes with the calendar's settings", async () => {
+    await run();
+    expect(calls.map(c => c.options)).toEqual([
+      expect.objectContaining({ country: "DE", types: ["public", "bank"], excludes: ["05-01"], bridgeDays: true }),
+    ]);
+  });
+
+  it("K3: every published day is the builder's day", async () => {
+    const value = await run();
+    const days = calls.at(-1)?.days;
+    for (const [channel, date] of [
+      ["yesterday", "2026-05-13"],
+      ["today", "2026-05-14"],
+      ["tomorrow", "2026-05-15"],
+      ["dayAfterTomorrow", "2026-05-16"],
+    ]) {
+      const day = days?.get(date);
+      expect([value(`${channel}.isHoliday`), value(`${channel}.name`)], date).toEqual([!!day, day?.name ?? ""]);
+    }
+    const next = [...(days?.values() ?? [])]
+      .filter(d => d.date > "2026-05-14")
+      .sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+    expect([value("next.date"), value("next.name")]).toEqual([next?.date, next?.name]);
+  });
 });

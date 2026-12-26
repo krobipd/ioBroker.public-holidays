@@ -1037,6 +1037,28 @@ describe("onReady — several calendars (multi-calendar)", () => {
     expect(summary[0]).toMatch(/^de-by-public: Today: New Year’s Day, next holiday: .*; at-bank: Today: /);
   });
 
+  it("every calendar carries a value in each of its datapoints, whatever its settings, with holidays and without", async () => {
+    const all = { typeBank: true, typeSchool: true, typeOptional: true, typeObservance: true, includeBridgeDays: true };
+    const calendars = [
+      { country: "AT", typePublic: true },
+      { country: "DE", state: "BY", region: "A", typePublic: true, ...all },
+      { country: "JP", typePublic: false },
+      { country: "", typePublic: true },
+    ].map((settings, i) => ({ uid: `u${i}`, id: `cal-${i}`, name: "Mine", nameAuto: false, ...settings }));
+    const { internal, stub } = setup({}, { calendars });
+    await internal.onReady();
+    const states = CALENDAR_OBJECTS.filter(o => o.type === "state").map(o => o.rel);
+    expect([...stub.states.keys()].sort()).toEqual(
+      calendars.flatMap(c => states.map(rel => `public-holidays.0.${c.id}.${rel}`)).sort(),
+    );
+  });
+
+  it("a run without a holiday ahead still writes its one summary, at info", async () => {
+    const { internal, stub } = setup({ country: "AT", typePublic: false });
+    await internal.onReady();
+    expect(logsOf(stub, "info")).toEqual([expect.stringMatching(/next holiday: no upcoming holiday$/)]);
+  });
+
   it("the first start after the update takes the single calendar of 0.20.x into the list in ONE write and stands down", async () => {
     const { internal, stub } = setup({}, LEGACY);
     stub.objects.set("system.adapter.public-holidays.0", {

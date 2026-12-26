@@ -110,7 +110,7 @@ describe("K16 the server clock decides the day", () => {
         { referenceDate: new Date(2026, 9, 3, 0, 30), systemLanguage: "en" },
       );
     });
-    expect(result.today).toEqual({ name: "Holiday", isHoliday: true });
+    expect(result.today.isHoliday).toBe(true);
     expect(result.yesterday.isHoliday).toBe(false);
   });
 

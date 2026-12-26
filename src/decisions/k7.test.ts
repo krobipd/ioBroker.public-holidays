@@ -10,6 +10,14 @@ const BOXING_SUB = {
   rule: "substitutes 12-26 if saturday then next monday",
   substitute: true,
 };
+const CHRISTMAS = { date: "2026-12-25 00:00:00", name: "Christmas Day", type: "public", rule: "12-25" };
+const CHRISTMAS_SUB = {
+  date: "2026-12-28 00:00:00",
+  name: "The first weekday after the feast",
+  type: "public",
+  rule: "substitutes 12-25 if friday then next monday",
+  substitute: true,
+};
 const EMANCIPATION = { date: "2027-06-19 00:00:00", name: "Emancipation Day", type: "public", rule: "06-19" };
 const JUNETEENTH = {
   date: "2027-06-19 00:00:00",
@@ -43,6 +51,10 @@ function dates(raws: object[], exclude: { name: string; rule: string }): string[
 describe("K7 an exclude takes its substitute days along", () => {
   it("K7: excluding a holiday removes its substitute day too", () => {
     expect(dates([BOXING, BOXING_SUB], BOXING)).toEqual([]);
+  });
+
+  it("K7: only one holiday on the date — its substitute goes with it under another name, too", () => {
+    expect(dates([CHRISTMAS, CHRISTMAS_SUB], CHRISTMAS)).toEqual([]);
   });
 
   it("K7: two holidays on one date — the substitute goes with the one whose name it carries", () => {

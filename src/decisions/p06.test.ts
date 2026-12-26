@@ -1,6 +1,5 @@
 // P-06 — holidays carry, in the system language, the names usual in the country when the calendar library knows them,
 // for example "Christtag" in Austria.
-// (That the card names them the same way: src-admin/src/decisions/p06.test.tsx.)
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@iobroker/adapter-core", async () => {
@@ -45,7 +44,6 @@ async function nameOn(country: string, language: string, day: Date, channel = "t
 
 const CHRISTMAS = new Date(2026, 11, 25, 0, 0, 30);
 const CHRISTMAS_EVE = new Date(2026, 11, 24, 0, 0, 30);
-const AUSTRIAN_NATIONAL_DAY = new Date(2026, 9, 26, 0, 0, 30);
 const FIRST_MONDAY_OF_SEPTEMBER = new Date(2026, 8, 7, 0, 0, 30);
 
 describe("P-06 the names usual in the country", () => {
@@ -55,14 +53,6 @@ describe("P-06 the names usual in the country", () => {
 
   it("P-06: the next holiday carries the same name", async () => {
     expect(await nameOn("AT", "de", CHRISTMAS_EVE, "next")).toBe("Christtag");
-  });
-
-  it("P-06: a day without a form of its own in the country is named in the system language", async () => {
-    expect(await nameOn("AT", "de", AUSTRIAN_NATIONAL_DAY)).toBe("Nationalfeiertag");
-  });
-
-  it("P-06: so is a day of a country that has no form of the language of its own", async () => {
-    expect(await nameOn("DE", "de", CHRISTMAS)).toBe("1. Weihnachtstag");
   });
 
   it("P-06: another country's own names count the same way", async () => {

@@ -21,26 +21,26 @@ const HOLIDAYS = [
   },
 ];
 
-function nextOn(day: number): { name: string; date: string; daysUntil: number } {
+function nextOn(day: number): { name: string; date: string } {
   const source = { getHolidays: (y: number) => HOLIDAYS.filter(h => h.date.startsWith(`${y}-`)) };
   const { next } = computeHolidays(
     source as unknown as Parameters<typeof computeHolidays>[0],
     { country: "DE", state: "", region: "", holidayTypes: ["public"], excludeHolidays: [], includeBridgeDays: false },
     { referenceDate: new Date(2026, 0, day, 12), systemLanguage: "en" },
   );
-  return { name: next.name, date: next.date, daysUntil: next.daysUntil };
+  return { name: next.name, date: next.date };
 }
 
 describe("K5 next is the next holiday day", () => {
   it("K5: on day 1 of a three-day holiday, next is its day 2", () => {
-    expect(nextOn(1)).toEqual({ name: "New Year Holiday", date: "2026-01-02", daysUntil: 1 });
+    expect(nextOn(1)).toEqual({ name: "New Year Holiday", date: "2026-01-02" });
   });
 
   it("K5: on day 2, next is its day 3", () => {
-    expect(nextOn(2)).toEqual({ name: "New Year Holiday", date: "2026-01-03", daysUntil: 1 });
+    expect(nextOn(2)).toEqual({ name: "New Year Holiday", date: "2026-01-03" });
   });
 
   it("K5: on its last day, next is the following holiday", () => {
-    expect(nextOn(3)).toEqual({ name: "Christmas Day", date: "2026-01-07", daysUntil: 4 });
+    expect(nextOn(3)).toEqual({ name: "Christmas Day", date: "2026-01-07" });
   });
 });

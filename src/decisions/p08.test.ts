@@ -4,8 +4,6 @@
 // the adapter builds it again. The datapoints move along with every change of the folder name. The calendar's name is free
 // to choose as well. Left empty, it consists of country, state and region, nothing else.
 // (That a change in the settings changes the folder name is decided on the card: src-admin/src/decisions/p08.test.tsx.)
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@iobroker/adapter-core", async () => {
@@ -18,6 +16,8 @@ vi.mock("@iobroker/adapter-core", async () => {
 });
 
 import type { FakeAdapter } from "../lib/adapter-fake";
+import { createHolidaysInstance } from "../lib/holiday-engine";
+import { standardIdOf } from "../lib/holiday-shared";
 import * as mainModule from "../main";
 
 type Settings = Record<string, unknown>;
@@ -104,41 +104,36 @@ function below(stub: FakeAdapter, folder: string): string[] {
     .sort();
 }
 
+/**
+ * The folder name the adapter builds for a German calendar.
+ *
+ * @param state the state code
+ * @param region the region code
+ * @param types the holiday types
+ * @returns the folder name
+ */
+function builtFolder(state: string, region: string, types: string[]): string {
+  const area = { country: "DE", state: "", region: "" };
+  const library = createHolidaysInstance({
+    ...area,
+    holidayTypes: types,
+    excludeHolidays: [],
+    includeBridgeDays: false,
+  });
+  return standardIdOf({ ...area, systemCountry: "", state, region, types }, library);
+}
+
 const BAVARIA = { country: "DE", state: "BY", region: "", typePublic: true };
 const AUGSBURG = { country: "DE", state: "BY", region: "A", typePublic: true };
 
 describe("P-08 the folder name of a calendar", () => {
-  it.each([
-    ["country, state and type", BAVARIA, "de-by-public"],
-    ["region and several types", { ...AUGSBURG, typeBank: true, typeSchool: true }, "de-by-a-public-bank-school"],
-    [
-      "every type",
-      { ...BAVARIA, typeBank: true, typeSchool: true, typeOptional: true, typeObservance: true },
-      "de-by-public-bank-school-optional-observance",
-    ],
-    ["the country of the system", { country: "", state: "", region: "", typePublic: true }, "system-public"],
-    [
-      "bridge days and excluded holidays stay out",
-      { ...BAVARIA, includeBridgeDays: true, excludeHolidays: ["01-06"] },
-      "de-by-public",
-    ],
-  ])("P-08: the adapter builds it from location and holiday types: %s", async (_what, settings, folder) => {
-    // The settings of the single calendar before 0.21 hold no folder name: the adapter has to build it.
-    const updated = await start(settings);
-    const native = updated.objects.get(INSTANCE)?.native as { calendars?: Settings[] };
-    expect(native.calendars?.map(c => c.id)).toEqual([folder]);
+  it("P-08: the adapter builds it from location and holiday types, for example 'de-by-public'", () => {
+    expect(builtFolder("BY", "", ["public"])).toBe("de-by-public");
   });
 
-  it("P-08: a new instance starts with the folder of its location and type", () => {
-    const manifest = JSON.parse(readFileSync(join(process.cwd(), "io-package.json"), "utf8")) as {
-      native: { calendars: Settings[] };
-    };
-    const [first] = manifest.native.calendars;
-    need(
-      first.country === "" && first.typePublic && !first.typeBank,
-      "it starts with the system country's public ones",
-    );
-    expect(first.id).toBe("system-public");
+  it("P-08: region and every type go into it", () => {
+    const types = ["public", "bank", "school", "optional", "observance"];
+    expect(builtFolder("BY", "A", types).split("-").sort()).toEqual(["de", "by", "a", ...types].sort());
   });
 
   it("P-08: the datapoints move along when the folder name changes", async () => {

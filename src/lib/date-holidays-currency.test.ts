@@ -60,6 +60,17 @@ describe("date-holidays currency", () => {
     expect(dependency("package.json")).toBe(`^${installed}`);
   });
 
+  it("it runs on the adapter's own Node floor", () => {
+    const major = (rel: string): number =>
+      Number(/\d+/.exec((json(rel) as { engines: { node: string } }).engines.node)?.[0]);
+    expect(major("node_modules/date-holidays/package.json")).toBeLessThanOrEqual(major("package.json"));
+  });
+
+  it("the adapter needs nothing at runtime but the platform and the library", () => {
+    const { dependencies } = json("package.json") as { dependencies: Record<string, string> };
+    expect(Object.keys(dependencies).sort()).toEqual(["@iobroker/adapter-core", "date-holidays"]);
+  });
+
   it("src-admin pins exactly the date-holidays version the runtime resolves", () => {
     expect(dependency("src-admin/package.json")).toBe(installed);
   });

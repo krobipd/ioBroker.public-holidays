@@ -297,6 +297,9 @@ describe("the country's own holiday names", () => {
   it.each([
     ["AT", "de", "2027-12-25", "Christtag"],
     ["AT", "de", "2027-12-26", "Stefanitag"],
+    ["AT", "de", "2027-10-26", "Nationalfeiertag"],
+    ["AT", "en", "2027-12-25", "Christmas Day"],
+    ["DE", "de", "2027-12-25", "1. Weihnachtstag"],
     ["DE", "de", "2027-12-26", "2. Weihnachtstag"],
     ["US", "en", "2027-09-06", "Labor Day"],
     ["GB", "en", "2027-12-26", "Boxing Day"],

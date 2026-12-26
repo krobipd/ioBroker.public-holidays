@@ -62,44 +62,33 @@ async function start(...calendars: Record<string, unknown>[]): Promise<Stub> {
   return stub;
 }
 
-/**
- * The ids below a folder, relative to it, sorted.
- *
- * @param ids the full ids
- * @param folder the folder's full id
- * @returns the relative ids
- */
-function below(ids: Iterable<string>, folder: string): string[] {
-  return [...ids]
-    .filter(id => id.startsWith(`${folder}.`))
-    .map(id => id.slice(folder.length + 1))
-    .sort();
-}
+/** The relative ids of the datapoints a calendar has. */
+const DATAPOINTS = CALENDAR_OBJECTS.filter(o => o.type === "state")
+  .map(o => o.rel)
+  .sort();
 
 /**
- * Per calendar folder, in order of creation: every object below it and every state that got a value.
+ * The datapoints below each calendar folder, in order of creation.
  *
  * @param stub the adapter after its run
- * @returns one entry per folder
+ * @returns per folder the relative ids, sorted
  */
-function calendarTrees(stub: Stub): { objects: string[]; values: string[] }[] {
-  return [...stub.objects.entries()]
+function datapoints(stub: Stub): string[][] {
+  return [...stub.objects]
     .filter(([, o]) => o.type === "folder")
-    .map(([folder]) => ({ objects: below(stub.objects.keys(), folder), values: below(stub.states.keys(), folder) }));
+    .map(([folder]) =>
+      [...stub.objects]
+        .filter(([id, o]) => id.startsWith(`${folder}.`) && o.type === "state")
+        .map(([id]) => id.slice(folder.length + 1))
+        .sort(),
+    );
 }
 
-const SHAPE = {
-  objects: CALENDAR_OBJECTS.map(o => o.rel).sort(),
-  values: CALENDAR_OBJECTS.filter(o => o.type === "state")
-    .map(o => o.rel)
-    .sort(),
-};
-
 describe("P-02 every datapoint is always there", () => {
-  it("P-02: every datapoint of a calendar is there and carries a value, whether the run found holidays or none", async () => {
+  it("P-02: every datapoint of a calendar is there, whether the run found holidays or none", async () => {
     const found = await start(calendar("cal-a", "a1", { country: "AT" }));
     const none = await start(calendar("cal-a", "a1", { country: "" }));
-    expect([calendarTrees(found), calendarTrees(none)]).toEqual([[SHAPE], [SHAPE]]);
+    expect([datapoints(found), datapoints(none)]).toEqual([[DATAPOINTS], [DATAPOINTS]]);
   });
 
   it("P-02: no setting creates or omits single datapoints — calendars with different settings carry the same ones", async () => {
@@ -118,6 +107,6 @@ describe("P-02 every datapoint is always there", () => {
       calendar("cal-c", "c1", { country: "JP", typePublic: false }),
       calendar("cal-d", "d1", { country: "" }),
     );
-    expect(calendarTrees(stub)).toEqual([SHAPE, SHAPE, SHAPE, SHAPE]);
+    expect(datapoints(stub)).toEqual([DATAPOINTS, DATAPOINTS, DATAPOINTS, DATAPOINTS]);
   });
 });

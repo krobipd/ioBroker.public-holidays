@@ -321,6 +321,27 @@ describe("the calendar card writes through the real ConfigGeneric", () => {
     expect(written.nameAuto).toBe(true);
   });
 
+  it("an automatic name holds no holiday type", async () => {
+    const { container: el, writes } = await mount(
+      native(
+        calendar(
+          { country: "DE", state: "BY", region: "", typePublic: true, excludeHolidays: [] },
+          { name: "Germany · Bayern", nameAuto: true, id: "de-by-public" },
+        ),
+      ),
+    );
+    const bank = Array.from(el.querySelectorAll("label")).find(l => l.textContent?.startsWith(en.ph_hc_type_bank));
+    click(bank!.querySelector("input")!);
+    await settle(100);
+
+    expect(calendarsOf(writes[0])[0]).toMatchObject({
+      typeBank: true,
+      name: "Germany · Bayern",
+      nameAuto: true,
+      id: "de-by-public-bank",
+    });
+  });
+
   it("a name the user gave stays when the location changes; the folder follows", async () => {
     const { container: el, writes } = await mount(
       native(calendar({ country: "DE", state: "BY", region: "", typePublic: true, excludeHolidays: [] })),
@@ -689,6 +710,30 @@ describe("the calendar card shows what the runtime will publish (0.18.0)", () =>
     await settle(100);
     expect(el.textContent).toContain("Neujahr");
     expect(el.textContent).not.toContain("New Year's Day");
+  });
+
+  it('names holidays as the country does: 25 December is "Christtag" in Austria, excluded and previewed', async () => {
+    const german = { country: "Germany", language: "de" };
+    const austria = { country: "AT", typePublic: true };
+    const excluded = await mount(native(calendar({ ...austria, excludeHolidays: ["12-25"] })), german);
+    expect(excluded.container.textContent).toContain("Christtag (25.12.)");
+    const preview = await mount(native(calendar({ ...austria, excludeHolidays: [] })), german);
+    expect(preview.container.textContent).toContain("Christtag");
+  });
+
+  it("an exclude whose rule a data update rewrote is shown as excluded, not as left over (HU 24 December)", async () => {
+    const { container: el } = await mount(
+      native(calendar({ country: "HU", typePublic: true, excludeHolidays: ["12-24"] })),
+    );
+    expect(el.textContent).toContain("Christmas Eve (24.12.)");
+    expect(el.textContent).not.toContain(en.ph_excludeOrphans);
+  });
+
+  it("an exclude that may mean two holidays now is shown as left over (ER 6 January)", async () => {
+    const { container: el } = await mount(
+      native(calendar({ country: "ER", typePublic: true, excludeHolidays: ["julian_01-06"] })),
+    );
+    expect(el.textContent).toContain(en.ph_excludeOrphans);
   });
 
   it("a system country without holiday data is named as the cause", async () => {

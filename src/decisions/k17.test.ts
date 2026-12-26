@@ -61,9 +61,9 @@ import * as mainModule from "../main";
  * One run of the adapter with one calendar.
  *
  * @param area the calendar's country, state and region
- * @returns the log lines a user sees
+ * @returns the log lines a user sees that speak of the calendar library
  */
-async function logOf(area: string): Promise<string> {
+async function libraryLines(area: string): Promise<string[]> {
   const [country, state = "", region = ""] = area.split("/");
   const stub = new mainModule.PublicHolidaysAdapter() as unknown as FakeAdapter;
   const calendar = { uid: "a1", id: "cal-a", name: "cal-a", nameAuto: false, country, state, region };
@@ -78,7 +78,7 @@ async function logOf(area: string): Promise<string> {
   return stub.lines
     .filter(l => l.level !== "debug" && l.level !== "silly")
     .map(l => l.message)
-    .join("\n");
+    .filter(message => message.includes("date-holidays"));
 }
 
 describe("K17 an area the library cannot compute that a calendar already has", () => {
@@ -87,10 +87,10 @@ describe("K17 an area the library cannot compute that a calendar already has", (
     ["state", "NZ/Westland", "Westland"],
     ["country", "Xy", "Xy"],
   ])("K17: the log says so for a %s", async (_level, area, key) => {
-    expect(await logOf(area)).toContain(`date-holidays cannot load '${key}'`);
+    expect(await libraryLines(area)).toEqual([expect.stringContaining(key)]);
   });
 
   it("K17: the log says nothing of the kind for an area the library computes", async () => {
-    expect(await logOf("NZ/CAN/CHC")).not.toContain("cannot load");
+    expect(await libraryLines("NZ/CAN/CHC")).toEqual([]);
   });
 });

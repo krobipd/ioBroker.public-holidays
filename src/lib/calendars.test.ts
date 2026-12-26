@@ -9,6 +9,7 @@ import {
   takenOverList,
   usableCalendars,
 } from "./calendars";
+import { ioPackage } from "../../test/helpers";
 import { CALENDAR_LIST_KEY, HOLIDAY_TYPES, readCalendarList } from "./holiday-shared";
 
 describe("legacyTakeover — the old keys in the fleet migration table", () => {
@@ -80,6 +81,18 @@ describe("legacyCalendar — the first calendar from the settings of 0.20.x", ()
 
   it("no country stored: the calendar follows the system country, its areas named from it", () => {
     expect(legacyCalendar({ country: "", state: "6", typePublic: true }, "AT").id).toBe("system-steiermark-public");
+  });
+
+  it("the calendar a new instance starts with carries that same id", () => {
+    const { calendars } = (ioPackage() as unknown as { native: { calendars: Record<string, unknown>[] } }).native;
+    expect(calendars).toHaveLength(1);
+    expect(calendars[0]).toMatchObject({ country: "", typePublic: true, typeBank: false, id: "system-public" });
+  });
+
+  it("bridge days and excluded holidays stay out of the id", () => {
+    const settings = { country: "DE", state: "BY", typePublic: true };
+    const extras = { includeBridgeDays: true, excludeHolidays: ["01-06"] };
+    expect(legacyCalendar({ ...settings, ...extras }, "").id).toBe("de-by-public");
   });
 
   it("a stored country NAME resolves like the runtime resolves it", () => {

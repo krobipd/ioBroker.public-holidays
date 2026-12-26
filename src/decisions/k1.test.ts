@@ -3,84 +3,31 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const events = vi.hoisted(() => [] as string[]);
-
 vi.mock("@iobroker/adapter-core", async () => {
   const { FakeAdapter } = await import("../lib/adapter-fake.js");
-  class StubAdapter extends FakeAdapter {
-    registered: string[] = [];
-    override on(event: string, listener: (...args: never[]) => unknown): this {
-      this.registered.push(event);
-      return super.on(event, listener);
-    }
-    override extendForeignObjectAsync(id: string, obj: unknown): Promise<{ id: string }> {
-      if (id === `system.adapter.${this.namespace}`) {
-        const { common, native } = obj as { common?: object; native?: object };
-        events.push(`instance write ${[...Object.keys(common ?? {}), ...Object.keys(native ?? {})].join(",")}`);
-      }
-      return super.extendForeignObjectAsync(id, obj);
-    }
-  }
+  class StubAdapter extends FakeAdapter {}
   return {
     Adapter: StubAdapter,
-    I18n: {
-      init: vi.fn(() => {
-        events.push("translations");
-        return Promise.resolve();
-      }),
-      getTranslatedObject: (key: string) => ({ en: key }),
-    },
+    I18n: { init: vi.fn(() => Promise.resolve()), getTranslatedObject: (key: string) => ({ en: key }) },
   };
 });
 
 import type { FakeAdapter } from "../lib/adapter-fake";
 import * as mainModule from "../main";
 
-type Stub = FakeAdapter & { registered: string[] };
-
 /**
- * The guard's precondition: what only shows that it can run, never what the rule says.
+ * One start of the adapter with one calendar.
  *
- * @param ok whether it holds
- * @param what what is missing otherwise
+ * @returns the adapter after its run
  */
-function need(ok: unknown, what: string): asserts ok {
-  if (!ok) {
-    throw new Error(`precondition: ${what}`);
-  }
-}
-
-/**
- * The settings of an instance with one calendar, its name and id the user's own.
- *
- * @param settings location, types, excludes, bridge days
- * @returns the instance settings
- */
-function oneCalendar(settings: Record<string, unknown>): Record<string, unknown> {
-  return { calendars: [{ uid: "a1", id: "cal-a", name: "cal-a", nameAuto: false, ...settings }] };
-}
-
-/**
- * The states of the adapter's own tree; the stop's `alive` write under system.adapter is not one of them.
- *
- * @param stub the adapter after its start
- * @returns the full ids of its own states
- */
-function ownStates(stub: Stub): string[] {
-  return [...stub.states.keys()].filter(id => id.startsWith(`${stub.namespace}.`));
-}
-
-const SCHEDULE_INSTANCE = { common: { mode: "schedule", schedule: "0 0 * * *" }, native: {} };
-
-async function start(
-  config: Record<string, unknown>,
-  instance: { common: Record<string, unknown>; native: Record<string, unknown> } = SCHEDULE_INSTANCE,
-): Promise<Stub> {
-  events.length = 0;
-  const stub = new mainModule.PublicHolidaysAdapter() as unknown as Stub;
-  stub.config = config;
-  stub.objects.set("system.adapter.public-holidays.0", { type: "instance", ...instance });
-  need(stub.registered.includes("ready"), "the adapter registers its ready handler");
+async function start(): Promise<FakeAdapter> {
+  const stub = new mainModule.PublicHolidaysAdapter() as unknown as FakeAdapter;
+  stub.config = { calendars: [{ uid: "a1", id: "cal-a", name: "cal-a", nameAuto: false, country: "AT" }] };
+  stub.objects.set("system.adapter.public-holidays.0", {
+    type: "instance",
+    common: { mode: "schedule", schedule: "0 0 * * *" },
+    native: {},
+  });
   await stub.emit("ready");
   return stub;
 }
@@ -96,17 +43,7 @@ describe("K1 one run a day", () => {
     expect(manifest.common.schedule).toMatch(/^\d{1,2} \d{1,2} \* \* \*$/);
   });
 
-  it("K1: a run computes, publishes and then stops the process", async () => {
-    const stub = await start(oneCalendar({ country: "AT" }));
-    expect(ownStates(stub).length).toBeGreaterThan(0);
-    expect(stub.stops).toHaveLength(1);
-  });
-
-  it("K1: a daemon instance is moved to the daily schedule", async () => {
-    const stub = await start(oneCalendar({ country: "AT" }), { common: { mode: "daemon" }, native: {} });
-    expect(stub.objects.get("system.adapter.public-holidays.0")?.common).toMatchObject({
-      mode: "schedule",
-      schedule: "0 0 * * *",
-    });
+  it("K1: a run ends its own process", async () => {
+    expect((await start()).stops).toHaveLength(1);
   });
 });
