@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { makeConfig } from "../../test/helpers";
 import { emptyResult } from "./holiday-engine";
-import { hostZoneNote, scopeIssueText, staleExcludesText, summaryLine, systemCountryProblemText } from "./run-messages";
+import {
+  legacyStaysText,
+  listDamageText,
+  calendarSummaryLine,
+  DAMAGED_LIST_TEXT,
+  forCalendar,
+  hostZoneNote,
+  NO_CALENDAR_TEXT,
+  scopeIssueText,
+  skippedCalendarText,
+  staleExcludesText,
+  summaryLine,
+  systemCountryProblemText,
+} from "./run-messages";
 
 describe("systemCountryProblemText", () => {
   it.each([
@@ -47,6 +60,12 @@ describe("scopeIssueText", () => {
       "'Aitutaki'",
     );
   });
+
+  it("names a country date-holidays cannot load — nothing broader stands in for it", () => {
+    expect(scopeIssueText({ kind: "unloadableCountry" }, makeConfig({ country: "Xy", state: "BY" }))).toBe(
+      "date-holidays cannot load 'Xy' (library defect) — no holidays are reported for it",
+    );
+  });
 });
 
 describe("hostZoneNote", () => {
@@ -84,5 +103,68 @@ describe("summaryLine", () => {
 
   it("says so when there is no holiday today and none ahead", () => {
     expect(summaryLine(emptyResult(), "DD.MM.YYYY")).toBe("Today: no holiday, next holiday: no upcoming holiday");
+  });
+});
+
+describe("the texts of several calendars", () => {
+  it("a line about one calendar names its folder first", () => {
+    expect(forCalendar("de-by-public", "No country configured — open adapter settings")).toBe(
+      "de-by-public: No country configured — open adapter settings",
+    );
+  });
+
+  it("a skipped calendar says which one and why, a forged id stays on one line", () => {
+    expect(skippedCalendarText({ position: 2, reason: "id", id: "" })).toBe(
+      "Calendar 2 has no valid id — skipped; open the adapter settings",
+    );
+    expect(skippedCalendarText({ position: 2, reason: "id", id: "a\nb" })).toBe(
+      "Calendar 2 has no valid id ('a b') — skipped; open the adapter settings",
+    );
+    expect(skippedCalendarText({ position: 3, reason: "duplicate", id: "cal" })).toBe(
+      "Calendar 3 uses the id 'cal' of a calendar above it — skipped; open the adapter settings",
+    );
+    expect(skippedCalendarText({ position: 2, reason: "occupied", id: "cal" })).toBe(
+      "Calendar 2 cannot use the folder 'cal', other datapoints already live there — skipped; remove them or correct the calendar list in the adapter settings",
+    );
+    expect(skippedCalendarText({ position: 2, reason: "moving", id: "cal" })).toBe(
+      "Calendar 2 ('cal') is skipped in this run, the move of its datapoints is not complete yet — the next start tries again",
+    );
+    expect(skippedCalendarText({ position: 2, reason: "held", id: "cal" })).toBe(
+      "Calendar 2 ('cal') is skipped in this run, an unfinished move still holds its folder — the next start tries again",
+    );
+    expect(skippedCalendarText({ position: 2, reason: "taken", id: "cal" })).toBe(
+      "Calendar 2 cannot use the folder 'cal' yet, another calendar of the list still lives there — skipped in this run",
+    );
+  });
+
+  it("the one summary line names every calendar in list order", () => {
+    const line = calendarSummaryLine(
+      [
+        { id: "a", computed: emptyResult() },
+        { id: "b", computed: emptyResult() },
+      ],
+      "",
+    );
+    expect(line).toBe(`a: ${summaryLine(emptyResult(), "")}; b: ${summaryLine(emptyResult(), "")}`);
+    expect(line.split("\n")).toHaveLength(1);
+  });
+
+  it("each damage of the list is named with its place and what follows from it", () => {
+    const end = " — no folder is deleted until the list is repaired in the adapter settings";
+    expect(listDamageText({ kind: "entry", position: 3 })).toBe(`Entry 3 of the calendar list is no calendar${end}`);
+    expect(listDamageText({ kind: "uid", position: 1 })).toBe(`Calendar 1 has lost its internal uid${end}`);
+    expect(listDamageText({ kind: "twice", position: 2 })).toBe(
+      `Calendar 2 has the internal uid of another calendar${end}`,
+    );
+  });
+
+  it("the tree of 0.20.x beside a calendar of the list: nothing to remove by hand", () => {
+    expect(legacyStaysText("a.0", "x", true)).not.toContain("remove");
+    expect(legacyStaysText("a.0", "x", false)).toContain("remove them there");
+  });
+
+  it("the damaged and the empty list are named", () => {
+    expect(DAMAGED_LIST_TEXT).toContain("nothing was changed");
+    expect(NO_CALENDAR_TEXT).toContain("add one");
   });
 });

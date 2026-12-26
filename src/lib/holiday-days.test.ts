@@ -5,11 +5,14 @@ import { describe, expect, it } from "vitest";
 import {
   addBridgeDays,
   buildDayMap,
+  buildScopeDays,
+  currentExcludes,
   excludeKey,
   expandHolidayDays,
   formatDateForDisplay,
   formatDayMonth,
   isFullDay,
+  otherAreaRuleIds,
   pickHolidayLanguages,
   type SourceHoliday,
   substituteBases,
@@ -267,7 +270,13 @@ describe("pickHolidayLanguages — the language the runtime publishes in", () =>
   it.each([
     ["de", "DE", ["de", "en"]],
     ["DE", "DE", ["de", "en"]],
-    ["de-AT", "AT", ["de", "en"]],
+    ["de-AT", "AT", ["de-at", "de", "en"]],
+    ["de", "AT", ["de-at", "de", "en"]],
+    ["de", "CH", ["de-ch", "de", "en"]],
+    ["fr", "CH", ["fr", "en"]],
+    ["en", "AT", ["en"]],
+    ["en", "US", ["en-us", "en"]],
+    ["en", "GB", ["en"]],
     ["fr", "FR", ["fr", "en"]],
     ["it", "IT", ["it", "en"]],
     ["es", "ES", ["es", "en"]],
@@ -281,6 +290,127 @@ describe("pickHolidayLanguages — the language the runtime publishes in", () =>
     ["xx", "DE", ["en"]],
   ])("system %s, country %s → %j", (system, country, expected) => {
     expect(pickHolidayLanguages(system, new Holidays(country).getLanguages())).toEqual(expected);
+  });
+});
+
+describe("the country's own holiday names", () => {
+  it.each([
+    ["AT", "de", "2027-12-25", "Christtag"],
+    ["AT", "de", "2027-12-26", "Stefanitag"],
+    ["AT", "de", "2027-10-26", "Nationalfeiertag"],
+    ["AT", "en", "2027-12-25", "Christmas Day"],
+    ["DE", "de", "2027-12-25", "1. Weihnachtstag"],
+    ["DE", "de", "2027-12-26", "2. Weihnachtstag"],
+    ["US", "en", "2027-09-06", "Labor Day"],
+    ["GB", "en", "2027-12-26", "Boxing Day"],
+  ])("%s, system language %s: %s is %s", (country, system, date, name) => {
+    const hd = new Holidays(country);
+    hd.setLanguages(pickHolidayLanguages(system, hd.getLanguages()));
+    expect(hd.getHolidays(2027).find(h => h.date.startsWith(date))?.name).toBe(name);
+  });
+
+  it("no holiday leaves the list through the country's names (date-holidays drops same name + same start)", () => {
+    const publicDays = (country: string, state: string, languages: string[]): string[] => {
+      const hd = new Holidays(country, state);
+      hd.setLanguages(languages);
+      const { days } = buildScopeDays(hd, 2027, {
+        types: ["public"],
+        excludes: [],
+        bridgeDays: false,
+        country,
+        bridgeName: "",
+      });
+      return [...days.values()].map(d => `${d.date} ${d.id}`);
+    };
+    for (const [country, own, plain] of [
+      ["AT", "de-at", "de"],
+      ["CH", "de-ch", "de"],
+      ["US", "en-us", "en"],
+    ]) {
+      for (const state of ["", ...Object.keys(new Holidays().getStates(country) ?? {})]) {
+        expect(publicDays(country, state, [own, plain, "en"]), `${country}/${state}`).toEqual(
+          publicDays(country, state, [plain, "en"]),
+        );
+      }
+    }
+  });
+});
+
+describe("currentExcludes — an exclude outlives a rewritten rule", () => {
+  const day = (rule: string, name = rule): SourceHoliday => ({
+    date: "2027-01-01 00:00:00",
+    name,
+    type: "public",
+    rule,
+  });
+  const run = (stored: string[], rules: string[], elsewhere: string[] = []): { ids: string[]; asked: number } => {
+    let asked = 0;
+    const ids = currentExcludes(
+      stored,
+      rules.map(r => day(r)),
+      () => {
+        asked++;
+        return new Set(elsewhere.map(r => toHolidayId("", r)));
+      },
+    );
+    return { ids, asked };
+  };
+
+  it.each([
+    ["HU Christmas Eve", "12-24", "12-24 since 2026"],
+    ["EC Labour Day", "05-01", "05-01 if tuesday then previous monday if saturday then previous friday"],
+    ["AU-TAS New Year", "01-01_if_saturday_then_next_monday", "01-01 if saturday,sunday then next monday"],
+    ["KR Buddha", "korean_4-0-8", "korean 4-0-8 since 2018"],
+    ["TR Eid", "1_shawwal_pt90h", "1 Shawwal PT78H"],
+  ])("%s: %s → the id the holiday has today", (_what, stored, rule) => {
+    expect(run([stored], [rule, "12-26"]).ids).toEqual([toHolidayId("", rule)]);
+  });
+
+  it("an id the scope still carries stays, without building the country", () => {
+    expect(run(["12-24"], ["12-24", "12-24 14:00 since 2026"])).toEqual({ ids: ["12-24"], asked: 0 });
+  });
+
+  it("an id that lives on elsewhere in the country is a leftover, not a rewritten rule", () => {
+    // US: Emancipation Day (TX, 06-19) must not become Juneteenth when the state is narrowed away.
+    const rule = "06-19 and if sunday then next monday";
+    expect(run(["06-19"], [rule], ["06-19"])).toEqual({ ids: ["06-19"], asked: 1 });
+  });
+
+  it("two holidays on the same date part: nothing is guessed", () => {
+    expect(run(["06-19"], ["06-19 since 2021", "06-19 if sunday then next monday"])).toEqual({
+      ids: ["06-19"],
+      asked: 0,
+    });
+  });
+
+  it("a moved day alone never becomes the holiday itself, a substitute never its holiday", () => {
+    const moved = "chinese_01-0-01_if_monday_then_next_friday";
+    expect(run([moved], ["chinese 01-0-01"]).ids).toEqual([moved]);
+    const substitute = "substitutes_12-26_if_saturday_then_next_monday";
+    expect(run([substitute], ["12-26"]).ids).toEqual([substitute]);
+  });
+
+  it("different months of one weekday rule are different holidays", () => {
+    expect(run(["1st_monday_in_may"], ["1st monday in august"]).ids).toEqual(["1st_monday_in_may"]);
+  });
+
+  it("two stored ids of one holiday become one", () => {
+    expect(run(["12-24", "12-24_since_2026"], ["12-24 since 2026"]).ids).toEqual(["12-24_since_2026"]);
+  });
+});
+
+describe("otherAreaRuleIds — the rules of the country's other areas", () => {
+  const make = (country: string, state = "", region = ""): Holidays => new Holidays(country, state, region);
+
+  it("holds what only another state has, not what the scope itself carries", () => {
+    // Thuringia alone has 20 September, Bavaria itself has Epiphany.
+    const others = otherAreaRuleIds(make("DE", "BY"), "DE", make);
+    expect(others.has("09-20")).toBe(true);
+    expect(others.has("01-06")).toBe(false);
+  });
+
+  it("a rule the scope still carries behind a newer one does not count (HU 24 December)", () => {
+    expect(otherAreaRuleIds(make("HU"), "HU", make).has("12-24")).toBe(false);
   });
 });
 

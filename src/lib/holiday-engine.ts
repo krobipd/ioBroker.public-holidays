@@ -8,7 +8,9 @@ import {
   type HolidayDay,
   isLoadableScopeKey,
   isSubstituteId,
+  otherAreaRuleIds,
   sameCode,
+  sameDateIds,
   shiftKey,
   type SourceHoliday,
   toDateKey,
@@ -56,12 +58,13 @@ export function createHolidaysInstance(config: AdapterConfig): Holidays {
 export function computeHolidays(hd: Holidays, config: AdapterConfig, options: ComputeOptions): ComputedHolidays {
   const now = options.referenceDate ?? new Date();
   const todayKey = toDateKey(now);
-  const { days, raws, years } = buildScopeDays(hd, now.getFullYear(), {
+  const { days, raws, years, excludes } = buildScopeDays(hd, now.getFullYear(), {
     types: config.holidayTypes,
     excludes: config.excludeHolidays,
     bridgeDays: config.includeBridgeDays,
     country: config.country,
     bridgeName: bridgeDayName(options.systemLanguage),
+    otherAreaRules: () => otherAreaRuleIds(hd, config.country, (c, s, r) => new Holidays(c, s, r)),
   });
   return {
     yesterday: dayInfo(days, shiftKey(todayKey, -1)),
@@ -69,13 +72,13 @@ export function computeHolidays(hd: Holidays, config: AdapterConfig, options: Co
     tomorrow: dayInfo(days, shiftKey(todayKey, 1)),
     dayAfterTomorrow: dayInfo(days, shiftKey(todayKey, 2)),
     next: nextHoliday(days, todayKey),
-    unmatchedExcludes: unmatchedExcludes(raws, config, years),
+    unmatchedExcludes: unmatchedExcludes(raws, { ...config, excludeHolidays: [...excludes] }, years),
   };
 }
 
 /**
  * The result of a scope with no holidays at all — what `computeHolidays` yields when nothing
- * matches, and the manifest defaults of the twelve states. Published when no country can be
+ * matches, and the defaults of the twelve states. Published when no country can be
  * resolved, so the previous run's values do not stand forever.
  *
  * @returns an all-empty result
@@ -123,11 +126,12 @@ export interface ScopeIssue {
   /**
    * `unloadable`: the state/region exists in date-holidays' data, but its key is written in mixed
    * case and date-holidays upper-cases every key it is handed (`splitName`), so it silently loads the
-   * broader scope instead — 12 scopes in 3.37.0 (ten islands of the Cook Islands, NZ Timaru and
-   * Buller), measured: all twelve yield exactly the parent's holidays. Nothing the adapter passes
-   * reaches them (the object form of the constructor fails the same way).
+   * broader scope instead — 12 scopes up to 3.38.0 (ten islands of the Cook Islands, NZ Timaru and
+   * Buller), measured: all twelve yielded exactly the parent's holidays; 3.38.1 upper-cased them
+   * (measured on 3.40.1 and 4.0.1: no mixed-case key left). Nothing the adapter passes reaches such a key.
+   * `unloadableCountry`: the same for the country's own key — nothing broader stands in for it.
    */
-  kind: "country" | "state" | "region" | "unloadable";
+  kind: "country" | "state" | "region" | "unloadable" | "unloadableCountry";
 }
 
 /**
@@ -159,7 +163,8 @@ export function detectScopeIssue(
   referenceDate: Date = new Date(),
 ): ScopeIssue | null {
   if (hd.getHolidays(referenceDate.getFullYear()).length === 0) {
-    return { kind: "country" };
+    const country = findKey(hd.getCountries(), config.country);
+    return { kind: country !== undefined && !isLoadableScopeKey(country) ? "unloadableCountry" : "country" };
   }
   const state = config.state ? findKey(hd.getStates(config.country), config.state) : undefined;
   if (config.state && state === undefined) {
@@ -207,10 +212,18 @@ function baseKeys(ids: Iterable<string>): Set<string> {
 }
 
 /**
- * The configured excludes the data no longer backs. An exclude counts as "unmatched" only when its
- * id exists NOWHERE in the country — across the country baseline and every state/region (the same
- * aggregation the exclude dropdown is generated from). A leftover that is still valid in a sibling
- * state (e.g. kept after narrowing state/region) is a harmless no-op and must not warn.
+ * The configured excludes to report. An exclude the scope does not yield is reported when
+ * - its id exists NOWHERE in the country — across the country baseline and every state/region (the same
+ *   aggregation the exclude dropdown is generated from), or
+ * - the scope is a region and its state still has it: the data took it away from the region alone (NZ Timaru:
+ *   Christchurch Show Day holds in Canterbury, no longer in Timaru). A state is not held against its country
+ *   this way: a changed location would warn about every national holiday the new state does not have, or
+ * - a holiday of the scope that is not excluded itself may be the one meant: it stands on the same date, or
+ *   it bears the name the id has in another area (NZ Buller: "Provincial anniversary day" moved from
+ *   "12-01 if …" to "02-01 if …", the old rule still holds in West Coast). currentExcludes left it alone
+ *   because it is not unambiguous; nothing is guessed, but the user is told (krobi 2026-12-23 11:59).
+ * Any other leftover that is still valid in a sibling state (e.g. kept after narrowing state/region) is a
+ * harmless no-op and must not warn.
  *
  * That aggregation costs 24 (DE) to 54 (US) date-holidays instances and 110-140 ms, so it only runs
  * when it can still change the answer: the country-wide id set is a SUPERSET of the scope's own ids,
@@ -219,39 +232,67 @@ function baseKeys(ids: Iterable<string>): Set<string> {
  * @param raws every holiday of the scope in the evaluated window
  * @param config the resolved adapter config
  * @param years the years of the evaluated window
- * @returns the excludes no holiday of the country carries
+ * @returns the excludes to report
  */
 function unmatchedExcludes(raws: readonly SourceHoliday[], config: AdapterConfig, years: number[]): string[] {
   const scopeIds = new Set(raws.map(h => toHolidayId(h.name, h.rule)));
   const scopeKeys = baseKeys(scopeIds);
+  const excluded = (id: string): boolean => config.excludeHolidays.includes(id);
   const notInScope = config.excludeHolidays.filter(id => !isKnownExclude(id, scopeIds, scopeKeys));
   if (notInScope.length === 0) {
     return [];
   }
-  const countryWideIds = collectCountryWideIds(config.country, years);
+  const countryWide = collectCountryWideNames(config.country, years);
+  const countryWideIds = new Set(countryWide.keys());
   const countryWideKeys = baseKeys(countryWideIds);
-  return notInScope.filter(id => !isKnownExclude(id, countryWideIds, countryWideKeys));
+  // Names compare in one language only: the country's own, which both sides carry without setLanguages.
+  const open = new Map([...collectNames(createHolidaysInstance(config), years)].filter(([id]) => !excluded(id)));
+  const openNames = new Set([...open.values()].flatMap(names => [...names]));
+  const stateIds = config.region ? collectNames(new Holidays(config.country, config.state), years) : undefined;
+  return notInScope.filter(
+    id =>
+      !isKnownExclude(id, countryWideIds, countryWideKeys) ||
+      stateIds?.has(id) ||
+      sameDateIds(id, open.keys()).length > 0 ||
+      [...(countryWide.get(id) ?? [])].some(name => openNames.has(name)),
+  );
 }
 
 /**
- * Every holiday id that occurs anywhere in a country: the baseline plus every state and region —
- * the same scopes the card's exclude list offers. Ids are rule-based (language-independent), so this
- * default-language instance lines up with the card's localized one.
+ * The names each holiday id carries in one scope.
+ *
+ * @param instance the scope's date-holidays instance
+ * @param years the years to collect
+ * @param into the map to add to
+ * @returns id → names
+ */
+function collectNames(
+  instance: Holidays,
+  years: number[],
+  into = new Map<string, Set<string>>(),
+): Map<string, Set<string>> {
+  for (const y of years) {
+    for (const h of instance.getHolidays(y) || []) {
+      const id = toHolidayId(h.name, h.rule);
+      into.set(id, (into.get(id) ?? new Set()).add(h.name));
+    }
+  }
+  return into;
+}
+
+/**
+ * Every holiday id that occurs anywhere in a country, with its names: the baseline plus every state and
+ * region — the same scopes the card's exclude list offers. Ids are rule-based (language-independent), so
+ * this default-language instance lines up with the card's localized one.
  *
  * @param country the country code
  * @param years the years to collect
- * @returns the ids
+ * @returns id → names
  */
-function collectCountryWideIds(country: string, years: number[]): Set<string> {
-  const ids = new Set<string>();
+function collectCountryWideNames(country: string, years: number[]): Map<string, Set<string>> {
+  const ids = new Map<string, Set<string>>();
   const base = new Holidays();
-  const add = (instance: Holidays): void => {
-    for (const y of years) {
-      for (const h of instance.getHolidays(y) || []) {
-        ids.add(toHolidayId(h.name, h.rule));
-      }
-    }
-  };
+  const add = (instance: Holidays): void => void collectNames(instance, years, ids);
 
   add(new Holidays(country));
   for (const st of Object.keys(base.getStates(country) ?? {})) {

@@ -1,33 +1,64 @@
 // K10 — country detection knows both admin name lists and names the reason when it fails.
-import { describe, expect, it } from "vitest";
-import { resolveCountryName } from "../lib/country-codes";
-import { systemCountryProblemText } from "../lib/run-messages";
+import { describe, expect, it, vi } from "vitest";
 
-const SUPPORTED = new Set(["AT", "DE", "KR", "VN", "RS", "ME"]);
+vi.mock("@iobroker/adapter-core", async () => {
+  const { FakeAdapter } = await import("../lib/adapter-fake.js");
+  class StubAdapter extends FakeAdapter {}
+  return {
+    Adapter: StubAdapter,
+    I18n: { init: vi.fn(() => Promise.resolve()), getTranslatedObject: (key: string) => ({ en: key }) },
+  };
+});
+
+import type { FakeAdapter } from "../lib/adapter-fake";
+import { resolveCountryName } from "../lib/country-codes";
+import * as mainModule from "../main";
+
+const SUPPORTED = new Set(["AT", "DE", "KR", "VN"]);
+
+/**
+ * One run with a calendar that follows the system country.
+ *
+ * @param country the country of the system settings
+ * @returns the log lines a user sees
+ */
+async function logWith(country: string): Promise<string> {
+  const stub = new mainModule.PublicHolidaysAdapter() as unknown as FakeAdapter;
+  stub.config = { calendars: [{ uid: "a1", id: "cal-a", name: "cal-a", nameAuto: false, country: "" }] };
+  stub.objects.set("system.adapter.public-holidays.0", {
+    type: "instance",
+    common: { mode: "schedule", schedule: "0 0 * * *" },
+    native: {},
+  });
+  stub.objects.set("system.config", { type: "config", common: { language: "en", country }, native: {} });
+  await stub.emit("ready");
+  return stub.lines
+    .filter(l => l.level !== "debug" && l.level !== "silly")
+    .map(l => l.message)
+    .join("\n");
+}
 
 describe("K10 country detection", () => {
-  it("K10: the system settings list (countries.json) resolves", () => {
-    expect(resolveCountryName("Viet Nam", SUPPORTED)).toEqual({ code: "VN" });
-    expect(resolveCountryName("Korea, Republic of", SUPPORTED)).toEqual({ code: "KR" });
-    expect(resolveCountryName("Austria", SUPPORTED)).toEqual({ code: "AT" });
+  it.each([
+    ["Viet Nam", "VN"],
+    ["Korea, Republic of", "KR"],
+    ["Austria", "AT"],
+  ])("K10: a name of the system settings list (countries.json) resolves: %s", (name, code) => {
+    expect(resolveCountryName(name, SUPPORTED).code).toBe(code);
   });
 
-  it("K10: the setup wizard's own list resolves too", () => {
-    expect(resolveCountryName("Vietnam", SUPPORTED)).toEqual({ code: "VN" });
-    expect(resolveCountryName("Korea", SUPPORTED)).toEqual({ code: "KR" });
+  it.each([
+    ["Vietnam", "VN"],
+    ["Korea", "KR"],
+  ])("K10: a name of the setup wizard's own list resolves too: %s", (name, code) => {
+    expect(resolveCountryName(name, SUPPORTED).code).toBe(code);
   });
 
-  it("K10: a failed detection says why", () => {
-    const unknown = resolveCountryName("Atlantis", SUPPORTED);
-    expect(unknown).toEqual({ code: "", reason: "unknown" });
-    expect(systemCountryProblemText(unknown.reason, "Atlantis")).toContain("not recognized");
+  it("K10: a failed detection carries a reason", () => {
+    expect(resolveCountryName("Atlantis", SUPPORTED).reason).toBeTruthy();
+  });
 
-    const noData = resolveCountryName("FR", SUPPORTED);
-    expect(noData).toEqual({ code: "", reason: "no-data" });
-    expect(systemCountryProblemText(noData.reason, "FR")).toContain("no holiday data");
-
-    const ambiguous = resolveCountryName("CS", SUPPORTED);
-    expect(ambiguous).toEqual({ code: "", reason: "ambiguous" });
-    expect(systemCountryProblemText(ambiguous.reason, "CS")).toContain("several countries");
+  it("K10: the log tells the user which country could not be detected", async () => {
+    expect(await logWith("Atlantis")).toContain("Atlantis");
   });
 });

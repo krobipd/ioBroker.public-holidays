@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ALL_TYPES, compute, makeConfig } from "../../test/helpers";
 import { createHolidaysInstance, detectScopeIssue, logAvailableHolidays } from "./holiday-engine";
-import { pickHolidayLanguages, toHolidayId } from "./holiday-shared";
+import { isLoadableScopeKey, pickHolidayLanguages, toHolidayId } from "./holiday-shared";
 
 function makeDate(dateStr: string): Date {
   return new Date(`${dateStr}T12:00:00`);
@@ -157,6 +157,60 @@ describe("unmatched excludes — warned only when the id exists nowhere in the c
     expect(compute(makeConfig({ holidayTypes: [], excludeHolidays: ["01-01"] }), ["de"], at).unmatchedExcludes).toEqual(
       [],
     );
+  });
+
+  it("an exclude whose rule a data update rewrote keeps acting and is not reported (HU 24 December)", () => {
+    // The rule was "12-24" in date-holidays 3.37.0; the data says "12-24 since 2026" today.
+    const eve = { referenceDate: makeDate("2027-12-24") };
+    const hu = { country: "HU", holidayTypes: ["public"] };
+    expect(compute(makeConfig(hu), ["en"], eve).today.isHoliday).toBe(true);
+    const result = compute(makeConfig({ ...hu, excludeHolidays: ["12-24"] }), ["en"], eve);
+    expect(result.today.isHoliday).toBe(false);
+    expect(result.unmatchedExcludes).toEqual([]);
+  });
+
+  it.each([
+    ["the rule still holds in another area of the country", { country: "US" }, "06-19"],
+    ["two holidays stand on the date", { country: "ER" }, "julian_01-06"],
+    [
+      "the holiday bears the same name on another date (NZ Buller)",
+      { country: "NZ", state: "WTC", region: "Buller" },
+      "12-01_if_tuesdaywednesdaythursday_then_previous_monday_if_fridaysaturdaysunday_then_next_monday",
+    ],
+    [
+      "the data took the holiday away from the region alone (NZ Timaru)",
+      { country: "NZ", state: "CAN", region: "Timaru" },
+      "friday_after_2nd_tuesday_in_november",
+    ],
+  ])("an exclude that lost its holiday is not guessed but reported: %s", (_why, scope, id) => {
+    const at = { referenceDate: makeDate("2026-12-23") };
+    expect(compute(makeConfig({ ...scope, excludeHolidays: [id] }), ["en"], at).unmatchedExcludes).toEqual([id]);
+  });
+
+  it("a national holiday the new state does not have is not reported after a changed location", () => {
+    // US → US/CA: California has no Columbus Day; nothing there bears its name or stands on its date.
+    const at = { referenceDate: makeDate("2026-12-23") };
+    const columbusDay = "2nd_monday_in_october";
+    const ids = (state: string): string[] =>
+      createHolidaysInstance(makeConfig({ country: "US", state }))
+        .getHolidays(2026)
+        .map(h => toHolidayId(h.name, h.rule));
+    expect(ids("")).toContain(columbusDay);
+    expect(ids("CA")).not.toContain(columbusDay);
+    const california = makeConfig({ country: "US", state: "CA", excludeHolidays: [columbusDay] });
+    expect(compute(california, ["en"], at).unmatchedExcludes).toEqual([]);
+  });
+
+  it("once the new holiday is excluded as well, the leftover is not reported any more", () => {
+    const at = { referenceDate: makeDate("2026-12-23") };
+    const us = { country: "US", excludeHolidays: ["06-19"] };
+    const [juneteenth] = createHolidaysInstance(makeConfig(us))
+      .getHolidays(2027)
+      .filter(h => h.date.startsWith("2027-06-1") && h.type === "public")
+      .map(h => toHolidayId(h.name, h.rule));
+    expect(juneteenth).toMatch(/^06-19_/);
+    const both = { ...us, excludeHolidays: ["06-19", juneteenth] };
+    expect(compute(makeConfig(both), ["en"], at).unmatchedExcludes).toEqual([]);
   });
 
   it("an id that exists nowhere in the country is reported", () => {
@@ -315,14 +369,14 @@ describe("localization", () => {
   it("the holiday names follow the languages set", () => {
     const at = { referenceDate: makeDate("2026-01-01") };
     expect(compute(makeConfig(), ["de"], at).today.name).toBe("Neujahr");
-    expect(compute(makeConfig(), ["en"], at).today.name).toBe("New Year's Day");
+    expect(compute(makeConfig(), ["en"], at).today.name).toBe("New Year’s Day");
     expect(compute(makeConfig({ country: "IT" }), ["it"], at).today.name).toContain("Capodanno");
   });
 
   it("a system language the country's data lacks falls back to English (DE data, Swedish system)", () => {
     const languages = pickHolidayLanguages("sv", createHolidaysInstance(makeConfig()).getLanguages());
     expect(compute(makeConfig(), languages, { referenceDate: makeDate("2026-01-01") }).today.name).toBe(
-      "New Year's Day",
+      "New Year’s Day",
     );
   });
 });
@@ -336,6 +390,12 @@ describe("multi-day holidays count on every day", () => {
     expect(result.tomorrow.isHoliday).toBe(true);
     // Nothing of the holiday running today is skipped: its next day is `next`.
     expect(result.next).toMatchObject({ name: "New Year Holiday", date: "2026-01-04", daysUntil: 1 });
+  });
+
+  it("the last day of a multi-day holiday: next is the following holiday, with the days until it (RU)", () => {
+    const result = compute(makeConfig({ country: "RU" }), ["en"], { referenceDate: makeDate("2026-01-08") });
+    expect(result.today.isHoliday).toBe(true);
+    expect(result.next).toMatchObject({ date: "2026-02-23", daysUntil: 46 });
   });
 
   it("the day before a multi-day holiday: next is its first day", () => {
@@ -355,7 +415,7 @@ describe("multi-day holidays count on every day", () => {
 
   it("yesterday on 1 January reaches back into the previous year (TH New Year's Eve)", () => {
     const result = compute(makeConfig({ country: "TH" }), ["en"], { referenceDate: makeDate("2027-01-01") });
-    expect(result.yesterday).toEqual({ name: "New Year's Eve", isHoliday: true });
+    expect(result.yesterday).toEqual({ name: "New Year’s Eve", isHoliday: true });
   });
 });
 
@@ -404,7 +464,7 @@ describe("logAvailableHolidays", () => {
     logAvailableHolidays(hd, makeConfig({ state: "BY" }), m => msgs.push(m), makeDate("2026-06-01"));
     expect(msgs).toHaveLength(1);
     expect(msgs[0]).toMatch(
-      /^DE\/BY: 12 holidays for 2026 — IDs: 01-01 \(New Year's Day, public\), 01-06 \(Epiphany, public\)/,
+      /^DE\/BY: 12 holidays for 2026 — IDs: 01-01 \(New Year’s Day, public\), 01-06 \(Epiphany, public\)/,
     );
   });
 
@@ -437,27 +497,25 @@ describe("detectScopeIssue", () => {
     expect(issue({ state: "by" })).toBeNull();
   });
 
-  it("NZ Timaru cannot be loaded by date-holidays — said, not hidden", () => {
-    expect(issue({ country: "NZ", state: "CAN", region: "Timaru" })).toEqual({ kind: "unloadable" });
+  it("NZ Timaru, saved in mixed case before date-holidays 4, has no issue", () => {
+    expect(issue({ country: "NZ", state: "CAN", region: "Timaru" })).toBeNull();
   });
 
-  it("the twelve mixed-case scopes still load only their parent — a fixed library shows here", () => {
-    const base = createHolidaysInstance(makeConfig({ country: "CK" }));
-    const scopes: Array<[string, string, string]> = [
-      ...Object.keys(base.getStates("CK") ?? {}).map(s => ["CK", s, ""] as [string, string, string]),
-      ["NZ", "CAN", "Timaru"],
-      ["NZ", "WTC", "Buller"],
-    ];
-    expect(scopes).toHaveLength(12);
-    const days = (c: string, st: string, rg: string): string =>
-      JSON.stringify(
-        createHolidaysInstance(makeConfig({ country: c, state: st, region: rg }))
-          .getHolidays(2026)
-          .map(h => h.date + h.name),
-      );
-    for (const [c, st, rg] of scopes) {
-      const parent = rg ? days(c, st, "") : days(c, "", "");
-      expect(days(c, st, rg), `${c}/${st}/${rg} now loads — drop the "unloadable" warning`).toBe(parent);
+  it("every state and region key of the data is upper case, so each area loads its own rules (CK/NZ since date-holidays 3.38.1)", () => {
+    const base = createHolidaysInstance(makeConfig());
+    const mixed: string[] = [];
+    for (const country of Object.keys(base.getCountries())) {
+      for (const state of Object.keys(base.getStates(country) ?? {})) {
+        if (!isLoadableScopeKey(state)) {
+          mixed.push(`${country}/${state}`);
+        }
+        for (const region of Object.keys(base.getRegions(country, state) ?? {})) {
+          if (!isLoadableScopeKey(region)) {
+            mixed.push(`${country}/${state}/${region}`);
+          }
+        }
+      }
     }
+    expect(mixed).toEqual([]);
   });
 });

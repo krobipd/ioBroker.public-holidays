@@ -103,8 +103,8 @@ export function sameCode(a: string, b: string): boolean {
 
 /**
  * Whether date-holidays can load a state/region key at all. It upper-cases every key it is handed
- * (`splitName`), so a key written in mixed case (`NZ/CAN/Timaru`, ten Cook Islands) silently loads
- * the broader scope instead (library defect, date-holidays issue 671).
+ * (`splitName`), so a key written in mixed case silently loads the broader scope instead (library
+ * defect, date-holidays issue 671: `NZ/CAN/Timaru` and ten Cook Islands up to 3.38.0, none since 3.38.1).
  *
  * @param key the state or region key as the data spells it
  * @returns false for a mixed-case key
@@ -212,9 +212,10 @@ export function bridgeDayName(language: string): string {
 export const SUPPORTED_LANGS = ["de", "en", "es", "fr", "it", "nl", "pl", "pt", "ru", "uk", "zh"];
 
 /**
- * The languages to ask date-holidays for: the system language when the country's data carries it,
- * with English behind it as the fallback; English alone otherwise. The runtime AND the card's preview
- * and exclude list use this, so the names the card shows are the names the adapter publishes —
+ * The languages to ask date-holidays for: the system language when the country's data carries it, in
+ * front of it the country's own form of it (`de-at` "Christtag", `de-ch` "Stephanstag", `en-us` "Labor
+ * Day"; krobi 2026-12-23), with English behind it as the fallback; English alone otherwise. The runtime AND
+ * the card's preview and exclude list use this, so the names the card shows are the names the adapter publishes —
  * until 0.17.0 the card asked for the admin language alone, date-holidays then fell back to the
  * country's own language, and 10 of 11 languages showed names that never reached a state.
  *
@@ -227,7 +228,8 @@ export function pickHolidayLanguages(systemLang: string, available: readonly str
   if (!SUPPORTED_LANGS.includes(lang) || !available.includes(lang)) {
     return ["en"];
   }
-  return lang === "en" ? ["en"] : [lang, "en"];
+  const own = available.filter(a => a.startsWith(`${lang}-`));
+  return lang === "en" ? [...own, "en"] : [...own, lang, "en"];
 }
 
 /** One day in milliseconds. */
@@ -361,8 +363,9 @@ export function expandHolidayDays(h: Pick<SourceHoliday, "date" | "start" | "end
   }
   const midnight = h.start.getTime() - clock.timeMs + clock.eveMs;
   const end = h.end.getTime();
-  // 60 days is far beyond any holiday date-holidays carries (the longest is 9 days) — a guard
-  // against a malformed duration, not a limit anyone reaches.
+  // 60 days is far beyond any holiday date-holidays carries (the longest are school holidays, 27 days in
+  // AU-VIC, measured on 3.40.1 over all 634 scopes) — a guard against a malformed duration, not a limit
+  // anyone reaches.
   for (let k = 1; k < 60 && midnight + k * DAY_MS + NOON_MS < end; k++) {
     keys.push(shiftKey(first, k));
   }
@@ -375,7 +378,7 @@ export function expandHolidayDays(h: Pick<SourceHoliday, "date" | "start" | "end
  * Countries whose weekend is not Saturday + Sunday (0 = Sunday … 6 = Saturday). Source: the
  * weekend data date-holidays itself carries (BD — the only entry that differs from Saturday +
  * Sunday), otherwise Unicode CLDR weekData as Node's `Intl.Locale#getWeekInfo` reports it (the
- * guard weekend.test.ts holds this table against both for every country date-holidays knows).
+ * guard holiday-days.test.ts holds this table against both for every country date-holidays knows).
  */
 const WEEKEND_EXCEPTIONS: Record<string, readonly number[]> = {
   BD: [5, 6],
@@ -527,6 +530,116 @@ export function substituteBases(raws: readonly SourceHoliday[]): Map<string, str
   return result;
 }
 
+// --- an excluded holiday whose rule a data update rewrote ----------------------------------------
+//
+// An exclude is stored as the id of the holiday's rule. A date-holidays update that rewrites the rule
+// ("12-24" → "12-24 since 2026", "05-01" → "05-01 if tuesday then previous monday …") gives the same
+// holiday a new id, and the exclude would let the day come back. It keeps acting when the holiday is
+// unambiguously the same (krobi 2026-12-23 11:29). Measured over all scopes from 3.30.2, 3.33.0, 3.36.1
+// and 3.37.0 to 3.40.1: no exclude moved to another holiday.
+
+/** Where the condition or duration of a rule id begins — what an update adds, drops or changes. */
+const RULE_CONDITION = /_(?:(?:if|not_on|and|since|prior_to)_|in_(?:even|odd|leap|non-leap)_|every_\d|pt?\d)/;
+
+/** "X if … then …" without "and" is the moved day alone — never the same holiday as X itself. */
+const MOVED_DAY = /(?<!_and)_if_/;
+
+/**
+ * The date part of a rule id, without any condition or duration.
+ *
+ * @param id a holiday id
+ * @returns the id up to its first condition
+ */
+function ruleDate(id: string): string {
+  const m = RULE_CONDITION.exec(id);
+  return m ? id.slice(0, m.index) : id;
+}
+
+/**
+ * The holidays that stand on the same date part as an id, whatever condition their rule carries.
+ *
+ * @param id a holiday id
+ * @param ids the ids to look through
+ * @returns the matching ids, substitutes left out
+ */
+export function sameDateIds(id: string, ids: Iterable<string>): string[] {
+  return [...ids].filter(other => !isSubstituteId(other) && ruleDate(other) === ruleDate(id));
+}
+
+/** What {@link otherAreaRuleIds} reads of a date-holidays instance. */
+export interface RuleSource {
+  /** State code → name. */
+  getStates(country: string): Record<string, string> | undefined;
+  /** Region code → name. */
+  getRegions(country: string, state: string): Record<string, string> | undefined;
+  /** The rules of the instance's scope. */
+  getRules(): object[];
+}
+
+/**
+ * The ids of the rules that hold in another state or region of the country but not in the scope itself. An
+ * exclude found here is a leftover of another area (kept after the location was narrowed), no rewritten rule.
+ * A rule the scope itself still carries but no longer yields does not count: a newer rule covers it
+ * (HU "12-24" beside "12-24 since 2026").
+ *
+ * @param own the scope's date-holidays instance
+ * @param country the country code
+ * @param make builds the date-holidays instance of a scope
+ * @returns the ids
+ */
+export function otherAreaRuleIds(
+  own: RuleSource,
+  country: string,
+  make: (country: string, state: string, region: string) => RuleSource,
+): Set<string> {
+  const idsOf = (source: RuleSource): string[] =>
+    (source.getRules() as { rule?: string }[]).map(r => toHolidayId("", r.rule));
+  const base = make(country, "", "");
+  const ids = new Set(idsOf(base));
+  const add = (state: string, region: string): void => idsOf(make(country, state, region)).forEach(id => ids.add(id));
+  for (const state of Object.keys(base.getStates(country) ?? {})) {
+    add(state, "");
+    for (const region of Object.keys(base.getRegions(country, state) ?? {})) {
+      add(state, region);
+    }
+  }
+  idsOf(own).forEach(id => ids.delete(id));
+  return ids;
+}
+
+/**
+ * The stored excludes under the ids the data carries today: an id the scope no longer yields becomes the
+ * id of the one holiday of the scope with the same date part. No such holiday, more than one, or a rule
+ * of another area: the id stays as stored — a guess would silently drop another holiday. A stored
+ * substitute id is never widened to its holiday.
+ *
+ * @param excludes the stored ids
+ * @param raws every holiday of the scope in the evaluated window, all types
+ * @param otherAreaRules the rule ids of the country's other areas ({@link otherAreaRuleIds}) — asked only
+ *   when a stored id is missing from the scope and a candidate exists, because it builds every scope of the country
+ * @returns the ids to exclude, in stored order, none twice
+ */
+export function currentExcludes(
+  excludes: readonly string[],
+  raws: readonly SourceHoliday[],
+  otherAreaRules: () => ReadonlySet<string>,
+): string[] {
+  const all = new Set(raws.map(h => toHolidayId(h.name, h.rule)));
+  let foreign: ReadonlySet<string> | undefined;
+  const current = excludes.map(id => {
+    if (all.has(id) || isSubstituteId(id)) {
+      return id;
+    }
+    const same = sameDateIds(id, all);
+    if (same.length !== 1 || (MOVED_DAY.test(id) && same[0] === ruleDate(id))) {
+      return id;
+    }
+    foreign ??= otherAreaRules();
+    return foreign.has(id) ? id : same[0];
+  });
+  return [...new Set(current)];
+}
+
 // --- the day list the runtime publishes and the card previews ------------------------------------
 
 /** One calendar day of the result. */
@@ -638,6 +751,18 @@ export interface HolidaySource {
 }
 
 /**
+ * Every holiday of a scope in the window a day list is built from: the year before, the year and the year after.
+ *
+ * @param source the scope's holidays, per year
+ * @param year the reference year
+ * @returns the window's years and its holidays, all types
+ */
+export function scopeHolidays(source: HolidaySource, year: number): { years: number[]; raws: SourceHoliday[] } {
+  const years = [year - 1, year, year + 1];
+  return { years, raws: years.flatMap(y => source.getHolidays(y) ?? []) };
+}
+
+/**
  * The days the runtime publishes around `year` — the runtime's result and the card's preview are
  * built HERE, with the same window and the same steps: the holidays of the year before, the year and
  * the year after (a multi-day holiday and a bridge day cross the year boundary), the day list
@@ -651,7 +776,10 @@ export interface HolidaySource {
  * @param options.bridgeDays whether bridge days are added
  * @param options.country the country code (its weekend)
  * @param options.bridgeName the bridge-day name to publish
- * @returns the days keyed by calendar date, every raw holiday of the window, and the window's years
+ * @param options.otherAreaRules rule ids of the other areas ({@link currentExcludes}); without it the excluded
+ *   ids are taken as they are
+ * @returns the days keyed by calendar date, every raw holiday of the window, the window's years, and the
+ *   excludes under the ids the data carries today
  */
 export function buildScopeDays(
   source: HolidaySource,
@@ -662,15 +790,18 @@ export function buildScopeDays(
     bridgeDays: boolean;
     country: string;
     bridgeName: string;
+    otherAreaRules?: () => ReadonlySet<string>;
   },
-): { days: Map<string, HolidayDay>; raws: SourceHoliday[]; years: number[] } {
-  const years = [year - 1, year, year + 1];
-  const raws = years.flatMap(y => source.getHolidays(y) ?? []);
-  const days = buildDayMap(raws, { types: options.types, excludes: options.excludes });
+): { days: Map<string, HolidayDay>; raws: SourceHoliday[]; years: number[]; excludes: readonly string[] } {
+  const { years, raws } = scopeHolidays(source, year);
+  const excludes = options.otherAreaRules
+    ? currentExcludes(options.excludes, raws, options.otherAreaRules)
+    : options.excludes;
+  const days = buildDayMap(raws, { types: options.types, excludes });
   if (options.bridgeDays) {
     addBridgeDays(days, years, weekendDays(options.country), options.bridgeName);
   }
-  return { days, raws, years };
+  return { days, raws, years, excludes };
 }
 
 // --- dates for people ----------------------------------------------------------------------------
@@ -715,4 +846,579 @@ export function formatDayMonth(dateKey: string, dateFormat: string): string {
   const between = dateFormat.slice(Math.min(dd, mm) + 2, Math.max(dd, mm));
   const separator = between || ".";
   return dd < mm ? `${day}${separator}${month}${separator === "." ? "." : ""}` : `${month}${separator}${day}`;
+}
+
+// --- Several calendars in one instance (concept accepted by krobi 2026-11-20 22:43, built from 22:59) ---
+//
+// Every calendar carries the settings the whole instance carried up to 0.20.x (same field names, so
+// the card's tiers and the runtime's config reader work on one calendar record unchanged), plus its
+// name and its id — the folder it publishes under. The id rule follows the fleet's device-id scheme:
+// WHERE the calendar applies and WHICH holidays it holds, never the display name.
+
+/** The `native` key holding the calendar list. */
+export const CALENDAR_LIST_KEY = "calendars";
+
+/** The uid the manifest default and the update migration give the first calendar. */
+export const FIRST_CALENDAR_UID = "c1";
+
+/**
+ * The calendar list of a `native` record, or `null` when the key holds no list at all — a damaged
+ * setting, on which nothing is created, moved or deleted. Entries that are not plain objects are
+ * dropped.
+ *
+ * @param native the instance's `native` record
+ * @returns the calendar records in list order, or null
+ */
+export function readCalendarList(native: Record<string, unknown>): Record<string, unknown>[] | null {
+  const list = native[CALENDAR_LIST_KEY];
+  if (!Array.isArray(list)) {
+    return null;
+  }
+  return list.filter(isCalendarRecord);
+}
+
+/**
+ * Whether an entry of the list is a calendar record at all.
+ *
+ * @param entry the entry
+ * @returns true for a plain object
+ */
+function isCalendarRecord(entry: unknown): entry is Record<string, unknown> {
+  return !!entry && typeof entry === "object" && !Array.isArray(entry);
+}
+
+/** What is wrong with a stored calendar list. */
+export interface ListDamage {
+  /**
+   * `list`: the setting holds no list; `entry`: an entry is no calendar; `uid`: a calendar has no uid; `twice`: it
+   * shares its uid with another one.
+   */
+  kind: "list" | "entry" | "uid" | "twice";
+  /** From 1: the place among all entries for `entry`, among the calendars else (as the card and the run count); 0 for `list`. */
+  position: number;
+}
+
+/**
+ * What only an edit by hand leaves behind: no list, an entry that is no calendar, a calendar without a uid
+ * or with the uid of another one. As long as there is any, nobody knows which folder belongs to a calendar
+ * of the list, so no folder is deleted (design decision 24); the card repairs it.
+ *
+ * @param native the instance's `native` record
+ * @returns each damage, none for a healthy list
+ */
+export function listDamage(native: Record<string, unknown>): ListDamage[] {
+  const list = native[CALENDAR_LIST_KEY];
+  if (!Array.isArray(list)) {
+    return [{ kind: "list", position: 0 }];
+  }
+  const entries = list.flatMap((entry: unknown, i): ListDamage[] =>
+    isCalendarRecord(entry) ? [] : [{ kind: "entry", position: i + 1 }],
+  );
+  const uids = list.filter(isCalendarRecord).map(uidOf);
+  const calendars = uids.flatMap((uid, i): ListDamage[] => {
+    if (!uid) {
+      return [{ kind: "uid", position: i + 1 }];
+    }
+    return isHeldTwice(uids, uid) ? [{ kind: "twice", position: i + 1 }] : [];
+  });
+  return [...entries, ...calendars];
+}
+
+/**
+ * The stored uid of a calendar.
+ *
+ * @param calendar the calendar record
+ * @returns the uid, "" for none
+ */
+function uidOf(calendar: Record<string, unknown>): string {
+  return typeof calendar.uid === "string" ? calendar.uid : "";
+}
+
+/**
+ * Whether more than one calendar holds a uid.
+ *
+ * @param uids the uids of the list
+ * @param uid the uid
+ * @returns true when it stands there twice
+ */
+function isHeldTwice(uids: readonly string[], uid: string): boolean {
+  return uids.indexOf(uid) !== uids.lastIndexOf(uid);
+}
+
+/**
+ * The settings of a new calendar, as the single-calendar card started out: no country (the system
+ * country applies), only the default types, no excludes, no bridge days.
+ *
+ * @returns the location and holiday fields of a fresh calendar
+ */
+export function freshCalendarFields(): Record<string, unknown> {
+  const fields: Record<string, unknown> = { country: "", state: "", region: "" };
+  for (const t of HOLIDAY_TYPES) {
+    fields[t.flag] = t.defaultOn;
+  }
+  fields.excludeHolidays = [];
+  fields.includeBridgeDays = false;
+  return fields;
+}
+
+/**
+ * Text made into an id: lower case, umlauts spelled out (ä → ae, ß → ss), other accents dropped,
+ * every run of other characters one hyphen, no hyphen in front.
+ *
+ * @param text what the user typed, or a name
+ * @param keepTrailingHyphen keep a hyphen at the end — while the user is still typing ("heinz-")
+ * @returns the id form
+ */
+export function calendarSlug(text: string, keepTrailingHyphen = false): string {
+  const slug = text
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-/, "");
+  return keepTrailingHyphen ? slug : slug.replace(/-$/, "");
+}
+
+/** A valid calendar id: lower-case letters and digits in hyphen-separated groups. */
+const CALENDAR_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * Whether a value is a usable calendar id (a folder name in the object tree).
+ *
+ * @param id the stored id
+ * @returns true for a valid id
+ */
+export function isCalendarId(id: unknown): id is string {
+  return typeof id === "string" && CALENDAR_ID.test(id);
+}
+
+/**
+ * The area part of a standard id: the official code, unless it is digits only (every Austrian
+ * state, 6 = Steiermark) — then the area's own name, which date-holidays gives without a language
+ * (so the id never depends on a language setting). A name that yields nothing keeps the code.
+ *
+ * @param code the state or region code ("" for none)
+ * @param name the area name as date-holidays has it without a language
+ * @returns the part, "" without a code
+ */
+export function areaIdPart(code: string, name: string): string {
+  if (!code) {
+    return "";
+  }
+  return /[a-z]/i.test(code) ? code : calendarSlug(name.replace(/\\/g, "")) || code;
+}
+
+/**
+ * The standard id of a calendar: `<country|system>[-<state>[-<region>]]-<type>[-<type>…]`, lower
+ * case, the types in their priority order (public, bank, school, optional, observance).
+ *
+ * @param country the stored country code ("" when the calendar follows the system country)
+ * @param statePart the state's part ({@link areaIdPart}), "" for none
+ * @param regionPart the region's part, "" for none
+ * @param types the enabled holiday types, in priority order
+ * @returns the id, before any tie suffix
+ */
+export function standardCalendarId(
+  country: string,
+  statePart: string,
+  regionPart: string,
+  types: readonly string[],
+): string {
+  return calendarSlug([country || "system", statePart, regionPart, ...types].filter(Boolean).join("-"));
+}
+
+/**
+ * An id no other calendar holds: the base itself, else the base with `-2`, `-3`, ….
+ *
+ * @param base the wanted id
+ * @param taken the ids of the other calendars
+ * @returns the first free id
+ */
+export function uniqueCalendarId(base: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(base)) {
+    return base;
+  }
+  for (let n = 2; ; n++) {
+    if (!taken.has(`${base}-${n}`)) {
+      return `${base}-${n}`;
+    }
+  }
+}
+
+/** The key of a calendar record that holds the ids it was saved with before the current one. */
+export const FORMER_IDS_KEY = "formerIds";
+
+/**
+ * The ids a calendar had before. A damaged note counts as none.
+ *
+ * @param calendar the calendar record
+ * @returns the valid ids, in the order they were given up
+ */
+export function formerIds(calendar: Record<string, unknown>): string[] {
+  return readStringArray(calendar, FORMER_IDS_KEY).filter(isCalendarId);
+}
+
+/** The key of a calendar record that says whose its id is: `false` once the user typed it, else the adapter builds it. */
+export const ID_AUTO_KEY = "idAuto";
+
+/**
+ * Whether the folder name of a calendar is the user's own — then it stays whatever else changes. A record
+ * without the mark has an automatic one, so has the calendar an update takes over from 0.20.x.
+ *
+ * @param calendar the calendar record
+ * @returns true for the user's own folder name
+ */
+export function hasOwnId(calendar: Record<string, unknown>): boolean {
+  return calendar[ID_AUTO_KEY] === false;
+}
+
+/**
+ * The channels 0.20.x had directly below the instance. No calendar gets one of these ids: its folder would stand
+ * where the old tree still waits for its move into the first calendar's folder.
+ */
+export const OLD_ROOT_CHANNELS: readonly string[] = ["today", "yesterday", "tomorrow", "dayAfterTomorrow", "next"];
+
+/**
+ * The ids that are taken for a calendar: the channels of the old tree ({@link OLD_ROOT_CHANNELS}) and what every
+ * other calendar of the list holds or held before — the card
+ * notes the saved id as soon as an edit leaves it. A moved datapoint goes on recording under its first id, so a
+ * second calendar at that id would write into the same series, and deleting it would delete both. The rule reads no
+ * recording and always holds. A calendar that left the list takes nothing any more.
+ *
+ * @param list the calendars
+ * @param index the calendar the ids are taken for, -1 for a new one
+ * @returns the taken ids
+ */
+export function takenIds(list: readonly Record<string, unknown>[], index: number): Set<string> {
+  const others = list.filter((_c, i) => i !== index);
+  return new Set([...others.flatMap(c => [c.id, ...formerIds(c)]).filter(isCalendarId), ...OLD_ROOT_CHANNELS]);
+}
+
+// --- the folders follow their calendars: one rule for the run and the card's red box ---------------
+//
+// The uid in a folder's `native` binds it to its calendar (design decision 20): a calendar that gets
+// a new id takes its folder along, a deleted calendar takes it away. A folder whose calendar is gone
+// stays only when a calendar without a folder of its own now holds its id — the same datapoints live
+// on under the same ids. Not when they came from another id: they go on recording under that one, which
+// the new calendar knows nothing of, so the next calendar there would write into the same series.
+
+/** A calendar folder in the object tree. */
+export interface TreeFolder {
+  /** The folder id below the instance. */
+  id: string;
+  /** The calendar uid in its `native` ("" for none). */
+  uid: string;
+  /** The ids its calendar had before, as its `native` notes them. */
+  former: readonly string[];
+}
+
+/** A calendar of the list as the tree sees it. */
+export interface TreeCalendar {
+  /** The calendar's uid ("" for none, and for one that another calendar holds too: neither owns a folder). */
+  uid: string;
+  /** The calendar's id ("" when it holds none). */
+  id: string;
+  /** Whether the run publishes it: a valid id that no calendar before it holds. */
+  usable: boolean;
+  /** The ids it had before ({@link formerIds}). */
+  former: readonly string[];
+}
+
+/** A folder that moves to the new id of its calendar. */
+export interface FolderMove {
+  /** The calendar's uid. */
+  uid: string;
+  /** The folder id so far. */
+  from: string;
+  /** The folder id after the move. */
+  to: string;
+}
+
+/** What the calendar list does to the calendar folders. */
+export interface FolderPlan {
+  /** The folders that move, in folder order. */
+  moves: FolderMove[];
+  /** The ids of the folders that go. */
+  removals: string[];
+}
+
+/**
+ * The calendars of a list as the tree sees them: a calendar is published when its id is valid and
+ * no calendar before it in the list holds the same id.
+ *
+ * @param list the calendar records in list order
+ * @returns uid, id and whether it is published, in list order
+ */
+export function treeCalendars(list: readonly Record<string, unknown>[]): TreeCalendar[] {
+  const seen = new Set<string>();
+  const uids = list.map(uidOf);
+  return list.map((c, i) => {
+    const id = typeof c.id === "string" ? c.id : "";
+    const usable = isCalendarId(id) && !seen.has(id);
+    if (usable) {
+      seen.add(id);
+    }
+    return { uid: isHeldTwice(uids, uids[i]) ? "" : uids[i], id, usable, former: formerIds(c) };
+  });
+}
+
+/**
+ * Whether a calendar without a folder of its own may go on with the one a deleted calendar left at its id:
+ * not when that one came from an id the calendar never had — its recordings go on under that id.
+ *
+ * @param folder the folder at the calendar's id
+ * @param former the ids the calendar had before
+ * @returns true when the datapoints live on for the calendar
+ */
+export function mayTakeOver(folder: TreeFolder, former: readonly string[]): boolean {
+  return folder.former.every(id => id === folder.id || former.includes(id));
+}
+
+/**
+ * What the calendar list does to the calendar folders: a folder whose calendar holds a new id moves
+ * there; a folder whose calendar is gone goes, unless a calendar without a folder of its own holds
+ * its id and may take it over ({@link mayTakeOver}). A calendar whose id cannot be published leaves its
+ * folder untouched. Whether a target is free is not decided here: the fleet's move master never writes over another object (datapoint-move.ts). Of
+ * two folders with one uid, the one at the calendar's id (else the first) is the calendar's; the other
+ * counts as one without a calendar.
+ *
+ * @param folders the calendar folders in the tree
+ * @param calendars the calendars of the list ({@link treeCalendars})
+ * @returns the moves and the folders that go
+ */
+export function planFolders(folders: readonly TreeFolder[], calendars: readonly TreeCalendar[]): FolderPlan {
+  const byUid = new Map<string, TreeCalendar>();
+  const byId = new Map<string, TreeCalendar>();
+  for (const c of calendars) {
+    if (c.uid) {
+      byUid.set(c.uid, c);
+    }
+    if (c.usable) {
+      byId.set(c.id, c);
+    }
+  }
+  const owned = new Map<string, TreeFolder>();
+  for (const f of folders) {
+    if (f.uid && byUid.get(f.uid)?.id === f.id) {
+      owned.set(f.uid, f);
+    }
+  }
+  for (const f of folders) {
+    if (f.uid && byUid.has(f.uid) && !owned.has(f.uid)) {
+      owned.set(f.uid, f);
+    }
+  }
+  const ownerOf = new Map<string, TreeCalendar>();
+  for (const [uid, f] of owned) {
+    ownerOf.set(f.id, byUid.get(uid) as TreeCalendar);
+  }
+  const moves: FolderMove[] = [];
+  const removals: string[] = [];
+  for (const f of folders) {
+    const calendar = ownerOf.get(f.id);
+    if (calendar) {
+      if (calendar.usable && calendar.id !== f.id) {
+        moves.push({ uid: f.uid, from: f.id, to: calendar.id });
+      }
+      continue;
+    }
+    const holder = byId.get(f.id);
+    if (!holder || owned.has(holder.uid) || !mayTakeOver(f, holder.former)) {
+      removals.push(f.id);
+    }
+  }
+  return { moves, removals };
+}
+
+/**
+ * The folder that stays although a folder that would go has lived at one id with it, now or before: their
+ * datapoints can record into one series, and deleting the recorded values of one would delete the other's.
+ *
+ * @param id the folder that would go
+ * @param folders the calendar folders in the tree
+ * @param removals every folder that would go
+ * @returns the folder that stays, undefined when none shares an id
+ */
+export function sharesRecording(
+  id: string,
+  folders: readonly TreeFolder[],
+  removals: readonly string[],
+): TreeFolder | undefined {
+  const gone = [id, ...(folders.find(f => f.id === id)?.former ?? [])];
+  return folders.find(f => !removals.includes(f.id) && [f.id, ...f.former].some(held => gone.includes(held)));
+}
+
+/**
+ * The word for the system country in the standard calendar name, per language: the runtime and the
+ * card build the same name.
+ */
+export const SYSTEM_COUNTRY_WORDS: Record<string, string> = {
+  de: "Systemland",
+  en: "System country",
+  es: "País del sistema",
+  fr: "Pays du système",
+  it: "Paese di sistema",
+  nl: "Systeemland",
+  pl: "Kraj systemu",
+  pt: "País do sistema",
+  ru: "Страна системы",
+  uk: "Країна системи",
+  zh: "系统国家",
+};
+
+/**
+ * The standard name of a calendar: where it applies, in the system language — "Deutschland ·
+ * Nordrhein-Westfalen", "Systemland · Bayern". Nothing else goes in: not the holiday types, not the
+ * bridge days, no count (krobi 2026-11-21 02:45/02:47 — a count changes with the year and every
+ * exclude, and with it the folder's name in the object tree).
+ *
+ * @param countryName the country's display name, "" when the calendar follows the system country
+ * @param areaNames the names of its state and region, as far as chosen
+ * @param language the ioBroker system language ("zh-cn" reads as "zh"), English when unknown
+ * @returns the name
+ */
+export function standardCalendarName(countryName: string, areaNames: readonly string[], language: string): string {
+  const system = SYSTEM_COUNTRY_WORDS[language.toLowerCase().split("-")[0]] ?? SYSTEM_COUNTRY_WORDS.en;
+  return [countryName || system, ...areaNames.filter(Boolean)].join(" · ");
+}
+
+/**
+ * The display name of a country in a language. date-holidays translates country names for a handful
+ * of countries only; `Intl.DisplayNames` knows every ISO region, and with `fallback: "none"` says
+ * "unknown" (undefined) instead of echoing the code, so the library's own name stays the fallback.
+ *
+ * @param lang an ioBroker language tag
+ * @returns a code → name function
+ */
+export function countryNamer(lang: string): (code: string, fallback: string) => string {
+  let names: Intl.DisplayNames | null = null;
+  try {
+    names = new Intl.DisplayNames([lang === "zh-cn" ? "zh-Hans" : lang], { type: "region", fallback: "none" });
+  } catch {
+    names = null;
+  }
+  return (code, fallback) => {
+    try {
+      return names?.of(code) ?? fallback;
+    } catch {
+      // A code Intl does not accept as a region (none today — a guard, not a case).
+      return fallback;
+    }
+  };
+}
+
+/**
+ * The area lookups the standard id and name need — a date-holidays instance fits, and each bundle
+ * passes its own (the card's is pinned to the runtime's version), so this file stays import-free.
+ * date-holidays answers `undefined` for an unknown scope although its types say otherwise.
+ */
+export interface AreaNameSource {
+  /** Country code → name, in `lang` where the data has it. */
+  getCountries(lang?: string): Record<string, string> | undefined;
+  /** State code → name; without `lang` the area's own name. */
+  getStates(country: string, lang?: string): Record<string, string> | undefined;
+  /** Region code → name; without `lang` the area's own name. */
+  getRegions(country: string, state: string, lang?: string): Record<string, string> | undefined;
+}
+
+/** Where a calendar applies and which holidays it holds — what its standard id and name are built from. */
+export interface CalendarScope {
+  /** The stored country as a code, "" when the calendar follows the system country. */
+  country: string;
+  /** The system country's code, used for the areas while `country` is "". */
+  systemCountry: string;
+  /** The state code, "" for none. */
+  state: string;
+  /** The region code, "" for none. */
+  region: string;
+  /** The enabled holiday types, in priority order. */
+  types: readonly string[];
+}
+
+/**
+ * Reads a name map of date-holidays without throwing (an unknown scope may throw or answer undefined).
+ *
+ * @param read the lookup
+ * @returns the map, or an empty one
+ */
+function namesOf(read: () => Record<string, string> | undefined): Record<string, string> {
+  try {
+    return read() ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The name of an area in a name map, whatever case its code is stored in ({@link sameCode}): the days
+ * follow either spelling, so the name does too (`Timaru` from 0.20.0 is `TIMARU` since date-holidays 3.38.1).
+ *
+ * @param names a code → name map
+ * @param code the stored state or region code
+ * @returns the name, "" when the map does not hold the code
+ */
+function areaName(names: Record<string, string>, code: string): string {
+  const key = Object.keys(names).find(k => sameCode(k, code));
+  return key === undefined ? "" : names[key];
+}
+
+/**
+ * The standard id of a calendar ({@link standardCalendarId}) with its area parts looked up.
+ *
+ * @param scope where the calendar applies and its types
+ * @param source date-holidays
+ * @returns the id, before any tie suffix
+ */
+export function standardIdOf(scope: CalendarScope, source: AreaNameSource): string {
+  const area = scope.country || scope.systemCountry;
+  const states = area && scope.state ? namesOf(() => source.getStates(area)) : {};
+  const regions = area && scope.state && scope.region ? namesOf(() => source.getRegions(area, scope.state)) : {};
+  return standardCalendarId(
+    scope.country,
+    areaIdPart(scope.state, areaName(states, scope.state)),
+    areaIdPart(scope.region, areaName(regions, scope.region)),
+    scope.types,
+  );
+}
+
+/**
+ * The standard name of a calendar ({@link standardCalendarName}) with its names looked up in a language.
+ *
+ * @param scope where the calendar applies and its types
+ * @param language the ioBroker system language
+ * @param source date-holidays
+ * @returns the name
+ */
+export function standardNameOf(scope: CalendarScope, language: string, source: AreaNameSource): string {
+  const area = scope.country || scope.systemCountry;
+  const countryName = scope.country
+    ? countryNamer(language)(
+        scope.country,
+        namesOf(() => source.getCountries(language))[scope.country] ?? scope.country,
+      )
+    : "";
+  const stateName =
+    area && scope.state
+      ? areaName(
+          namesOf(() => source.getStates(area, language)),
+          scope.state,
+        )
+      : "";
+  const regionName =
+    area && scope.state && scope.region
+      ? areaName(
+          namesOf(() => source.getRegions(area, scope.state, language)),
+          scope.region,
+        )
+      : "";
+  return standardCalendarName(
+    countryName,
+    [stateName, regionName].map(n => n.replace(/\\/g, "")),
+    language,
+  );
 }

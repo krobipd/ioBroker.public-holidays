@@ -1,42 +1,52 @@
 {
   "_comment": "Adapter-specific declarations for the fleet tooling (Entwicklung/scripts). They live HERE so that a change in this adapter never touches the locked tooling. Readers: sync-iopackage-from-i18n.py (manifestI18n, release gate B03) and submit-stable.py (forumThread). Keys starting with an underscore are comments.",
   "manifestI18n": {
-    "_comment": "instanceObjects id -> key in admin/i18n/<lang>.json. Every manifest object needs a `name` entry (an object without one is a structural error, and so is an entry whose object no longer exists); `desc` only where the name does not already say it - an empty desc beats an invented sentence.",
-    "_note": "The four day channels explain themselves through their names (Today, Yesterday, ...). Explained is only what the name does NOT say: that a holiday today is not listed under `next`, that `next.date` stays ISO regardless of the display format, that `daysUntil` 0 means 'none found', and that the flags are also true for bridge days.",
-    "name": {
-      "today": "today",
-      "today.name": "name",
-      "today.isHoliday": "isHoliday",
-      "yesterday": "yesterday",
-      "yesterday.name": "name",
-      "yesterday.isHoliday": "isHoliday",
-      "tomorrow": "tomorrow",
-      "tomorrow.name": "name",
-      "tomorrow.isHoliday": "isHoliday",
-      "dayAfterTomorrow": "dayAfterTomorrow",
-      "dayAfterTomorrow.name": "name",
-      "dayAfterTomorrow.isHoliday": "isHoliday",
-      "next": "next",
-      "next.name": "name",
-      "next.isHoliday": "isHoliday",
-      "next.date": "date",
-      "next.daysUntil": "daysUntil"
-    },
-    "desc": {
-      "today.name": "descDayName",
-      "today.isHoliday": "descDayIsHoliday",
-      "yesterday.name": "descDayName",
-      "yesterday.isHoliday": "descDayIsHoliday",
-      "tomorrow.name": "descDayName",
-      "tomorrow.isHoliday": "descDayIsHoliday",
-      "dayAfterTomorrow.name": "descDayName",
-      "dayAfterTomorrow.isHoliday": "descDayIsHoliday",
-      "next": "descNext",
-      "next.name": "descNextName",
-      "next.isHoliday": "descNextIsHoliday",
-      "next.date": "descNextDate",
-      "next.daysUntil": "descNextDaysUntil"
-    }
+    "_comment": "instanceObjects id -> key in admin/i18n/<lang>.json. The manifest carries no instanceObjects: every calendar folder and its 17 objects are written by the run itself, named from admin/i18n (src/lib/state-publisher.ts CALENDAR_OBJECTS), so there is nothing to map.",
+    "name": {},
+    "desc": {}
   },
-  "forumThread": "https://forum.iobroker.net/topic/84918/test-adapter-public-holidays"
+  "forumThread": "https://forum.iobroker.net/topic/84918/test-adapter-public-holidays",
+  "noDeviceSources": "public-holidays talks to no device and keeps no device catalog: its only source is the offline library date-holidays, declared in upstream.json",
+  "serverTest": {
+    "_why": "A schedule run on the real installation publishes the next holiday of every calendar after the update, the tree of 0.20.x moved into the first calendar's folder",
+    "observeSeconds": 60,
+    "connectSeconds": 60,
+    "startSpacingSeconds": 0,
+    "reads": [
+      {
+        "id": "*.next.name",
+        "expect": "nonEmpty"
+      },
+      {
+        "id": "*.next.date",
+        "expect": "nonEmpty"
+      },
+      {
+        "id": "*.next.daysUntil",
+        "expect": "number"
+      }
+    ],
+    "noCommands": "Every datapoint of a calendar is read-only (write false): the adapter computes holidays offline and switches nothing"
+  },
+  "suites": {
+    "_comment": "What the fleet suites in test/fleet-suites.js need to know (B02 audit_inventory_runs_fleet_suites). public-holidays has no counterpart (sealed register P-05, counterpart.none): it computes offline from date-holidays.",
+    "connectionTest": {
+      "none": "The settings page has no connection test (no sendTo field, no device manager): the adapter connects to nothing (sealed P-05)."
+    },
+    "groupSwitches": {
+      "none": "No setting adds or removes a group of datapoints: every calendar folder always holds all its datapoints (sealed P-02)."
+    },
+    "rename": {
+      "none": "The adapter has no devices: its folders are the calendars of its own settings, named in the settings."
+    },
+    "rejectLogin": {
+      "none": "The adapter logs in nowhere: it holds no account, no credentials and no counterpart (sealed P-05)."
+    },
+    "dropDevice": {
+      "none": "No counterpart (sealed P-05): a calendar is computed offline from date-holidays and cannot drop off."
+    },
+    "invalidSettings": {
+      "calendars": "not a list"
+    }
+  }
 }

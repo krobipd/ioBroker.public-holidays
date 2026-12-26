@@ -18,5 +18,11 @@
   "descNextName": "Puste, dopóki nie znaleziono nadchodzącego święta.",
   "descNextIsHoliday": "Fałsz, gdy nie znaleziono żadnego nadchodzącego święta.",
   "descNextDate": "Zawsze w formacie ISO (RRRR-MM-DD), niezależnie od formatu daty ustawionego w ioBroker.",
-  "descNextDaysUntil": "0 oznacza, że nie znaleziono nadchodzącego święta — prawdziwe jest zawsze oddalone o co najmniej jeden dzień."
+  "descNextDaysUntil": "0 oznacza, że nie znaleziono nadchodzącego święta — prawdziwe jest zawsze oddalone o co najmniej jeden dzień.",
+  "removalHeader": "Usuwanie punktów danych",
+  "removalInfo": "Adapter usuwa punkty danych, których już nie potrzebuje, na przykład po aktualizacji. W przypadku punktów danych, które rejestrujesz za pomocą history, sql lub influxdb albo których używa inny adapter, na przykład telegram, określasz tutaj, czy mają być także usuwane i co stanie się z ich danymi historycznymi.",
+  "deleteRecordedStates": "Usuwaj punkty danych",
+  "deleteRecordedStatesHelp": "Włączone: punkt danych jest usuwany. Wyłączone: pozostaje, a dziennik go wymienia.",
+  "deleteRecordedHistory": "Usuwaj także dane historyczne",
+  "deleteRecordedHistoryHelp": "Włączone: usuwane są także wartości punktu danych zapisane w history, sql lub influxdb. Wyłączone: pozostają tam."
 }

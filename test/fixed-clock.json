@@ -1,0 +1,5 @@
+{
+  "_": "The date the inventory run plays (test/fixed-clock-hook.cjs). DE/BY: the next public holiday after 2027-03-10 is Good Friday 2027-03-26 — 16 days.",
+  "now": "2027-03-10T12:00:00",
+  "daysUntilNextHoliday": 16
+}

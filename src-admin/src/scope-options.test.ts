@@ -6,6 +6,7 @@ import {
   getStateOptions,
   getRegionOptions,
   buildPreviewHolidays,
+  offeredOptions,
   type PreviewScope,
 } from "./scope-options";
 
@@ -55,6 +56,20 @@ describe("getStateOptions", () => {
       { value: "Aitutaki", label: "Aitutaki (Aitutaki)", unloadable: true },
       { value: "RAR", label: "Rarotonga (RAR)" },
     ]);
+  });
+});
+
+describe("offeredOptions", () => {
+  const rar = { value: "RAR", label: "Rarotonga (RAR)" };
+  const aitutaki = { value: "Aitutaki", label: "Aitutaki (Aitutaki)", unloadable: true };
+
+  it("leaves out an area date-holidays cannot load", () => {
+    expect(offeredOptions([aitutaki, rar], null)).toEqual([rar]);
+    expect(offeredOptions([aitutaki, rar], rar)).toEqual([rar]);
+  });
+
+  it("keeps the one that is already stored", () => {
+    expect(offeredOptions([aitutaki, rar], aitutaki)).toEqual([aitutaki, rar]);
   });
 });
 
@@ -139,6 +154,38 @@ describe("buildPreviewHolidays", () => {
         .filter(h => h.type === "bridge")
         .map(h => h.date),
     ).toEqual(["2026-05-15"]);
+  });
+
+  it("lists every day of a multi-day holiday, a bridge day, and no substitute of an excluded holiday", () => {
+    const { make } = makeFakeHolidays({
+      2026: [
+        {
+          name: "New Year",
+          rule: "01-01 P2D",
+          type: "public",
+          date: "2026-01-01 00:00:00",
+          start: new Date(2026, 0, 1),
+          end: new Date(2026, 0, 3),
+        },
+        { name: "Ascension Day", rule: "easter 39", type: "public", date: "2026-05-14 00:00:00" },
+        { name: "Boxing Day", rule: "12-26", type: "public", date: "2026-12-26 00:00:00" },
+        {
+          name: "Boxing Day (substitute day)",
+          rule: "substitutes 12-26 if saturday then next monday",
+          type: "public",
+          date: "2026-12-28 00:00:00",
+          substitute: true,
+        },
+        { name: "Assumption Day", rule: "08-15", type: "observance", date: "2026-08-15 00:00:00" },
+      ],
+    });
+    const scope = pscope({ types: ["public"], excludeHolidays: ["12-26"], includeBridgeDays: true });
+    expect(buildPreviewHolidays(scope, at2026(make))).toEqual([
+      { date: "2026-01-01", name: "New Year", type: "public" },
+      { date: "2026-01-02", name: "New Year", type: "public" },
+      { date: "2026-05-14", name: "Ascension Day", type: "public" },
+      { date: "2026-05-15", name: "", type: "bridge" },
+    ]);
   });
 });
 

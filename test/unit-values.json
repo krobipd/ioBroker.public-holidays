@@ -1,0 +1,8 @@
+{
+  "*.next.daysUntil": {
+    "id": "de-by-public.next.daysUntil",
+    "recorded": 16,
+    "unit": "d",
+    "file": "test/fixed-clock.json"
+  }
+}

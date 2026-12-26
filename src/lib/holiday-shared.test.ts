@@ -6,6 +6,7 @@ import {
   bridgeDayName,
   BRIDGE_DAY_NAMES,
   buildScopeDays,
+  countryNamer,
   daysBetween,
   enabledTypeKeys,
   HOLIDAY_TYPES,
@@ -19,6 +20,11 @@ import {
   toDateKey,
   toHolidayId,
   typeRank,
+  listDamage,
+  takenIds,
+  hasOwnId,
+  OLD_ROOT_CHANNELS,
+  uniqueCalendarId,
 } from "./holiday-shared";
 
 // ─── the collision rule (audit finding F6) ──────────────────────────────────
@@ -203,6 +209,17 @@ describe("readTrimmed and readStringArray — the stored settings, read the same
   });
 });
 
+describe("countryNamer — country names in the admin's language", () => {
+  it("names a country in the language asked for, not in the library's", () => {
+    expect(countryNamer("de")("AT", "Austria")).toBe("Österreich");
+    expect(countryNamer("zh-cn")("DE", "Germany")).toBe("德国");
+  });
+
+  it("keeps the library's name for a code Intl does not take as a region", () => {
+    expect(countryNamer("de")("not-a-region", "Library name")).toBe("Library name");
+  });
+});
+
 describe("sameCode and isLoadableScopeKey", () => {
   it("a scope code matches regardless of case", () => {
     expect(sameCode("by", "BY")).toBe(true);
@@ -237,5 +254,43 @@ describe("buildScopeDays — the window both sides build the days over", () => {
     const opts = { types: ["public"], excludes: [], country: "DE", bridgeName: "Brückentag" };
     expect(buildScopeDays(source, 2026, { ...opts, bridgeDays: false }).days.has("2026-05-15")).toBe(false);
     expect(buildScopeDays(source, 2026, { ...opts, bridgeDays: true }).days.get("2026-05-15")?.name).toBe("Brückentag");
+  });
+});
+
+describe("the calendar list: its damage and the ids that are taken", () => {
+  it("names each damage, none for a healthy list", () => {
+    const list = [null, { uid: "c1" }, { uid: "c1" }, { id: "x" }, []];
+    expect(listDamage({ calendars: list })).toEqual([
+      { kind: "entry", position: 1 },
+      { kind: "entry", position: 5 },
+      { kind: "twice", position: 1 },
+      { kind: "twice", position: 2 },
+      { kind: "uid", position: 3 },
+    ]);
+    expect(listDamage({ calendars: "text" })).toEqual([{ kind: "list", position: 0 }]);
+    expect(listDamage({ calendars: [{ uid: "c1" }] })).toEqual([]);
+  });
+
+  it("taken is what another calendar holds or held, never a calendar's own ids", () => {
+    const list = [
+      { id: "a", formerIds: ["b", "NO ID", 1] },
+      { id: "c", formerIds: "damaged" },
+    ];
+    expect([...takenIds(list, 0)]).toEqual(["c", ...OLD_ROOT_CHANNELS]);
+    expect([...takenIds(list, 1)]).toEqual(["a", "b", ...OLD_ROOT_CHANNELS]);
+    expect([...takenIds(list, -1)]).toEqual(["a", "b", "c", ...OLD_ROOT_CHANNELS]);
+  });
+
+  it("the channels of the old tree are always taken", () => {
+    expect(uniqueCalendarId("today", takenIds([], -1))).toBe("today-2");
+  });
+
+  it("only the mark makes a folder name the user's own", () => {
+    expect([{}, { idAuto: true }, { idAuto: null }, { idAuto: false }].map(hasOwnId)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
   });
 });

@@ -17,8 +17,29 @@ export default [
     },
   },
   {
+    // No finding is switched off in the code: an inline `eslint-disable` (or any other inline config) has no effect and
+    // lint names it, and `@ts-expect-error` is banned like `@ts-ignore` — a finding is fixed, or its exception goes
+    // through the workshop with krobi's go (round 109).
+    linterOptions: {
+      noInlineConfig: true,
+    },
     rules: {
       "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/ban-ts-comment": [
+        "error",
+        { "ts-expect-error": true, "ts-ignore": true, "ts-nocheck": true, "ts-check": false },
+      ],
+    },
+  },
+  {
+    // JavaScript carries its types in JSDoc, and test/tsconfig.json type-checks the test hooks (round 154). The base
+    // applies the TypeScript preset to every file, whose `check-tag-names` (typed) calls @type/@typedef/@property
+    // redundant; for JavaScript the rule takes the form of the plugin's own preset for JS with TypeScript types
+    // (`flat/recommended-typescript-flavor`). The base already lifts `jsdoc/no-types` for these files. The option is
+    // spelled out: a bare severity keeps the options an earlier config gave the rule (flat config).
+    files: ["**/*.js", "**/*.cjs", "**/*.mjs"],
+    rules: {
+      "jsdoc/check-tag-names": ["warn", { typed: false }],
     },
   },
   {

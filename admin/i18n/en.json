@@ -18,5 +18,11 @@
   "descNextName": "Empty while no upcoming holiday was found.",
   "descNextIsHoliday": "False when no upcoming holiday was found at all.",
   "descNextDate": "Always ISO format (YYYY-MM-DD), independent of the date format set in ioBroker.",
-  "descNextDaysUntil": "0 means no upcoming holiday was found — a real one is always at least one day ahead."
+  "descNextDaysUntil": "0 means no upcoming holiday was found — a real one is always at least one day ahead.",
+  "removalHeader": "Deleting datapoints",
+  "removalInfo": "The adapter deletes datapoints it no longer needs, for example after an update. For datapoints you record with history, sql or influxdb, or that another adapter such as telegram uses, you choose here whether they are deleted too and what happens to their history data.",
+  "deleteRecordedStates": "Delete datapoints",
+  "deleteRecordedStatesHelp": "On: the datapoint is deleted. Off: it stays, and the log names it.",
+  "deleteRecordedHistory": "Delete the history data too",
+  "deleteRecordedHistoryHelp": "On: the values of the datapoint stored in history, sql or influxdb are deleted as well. Off: they stay there."
 }

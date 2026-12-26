@@ -18,5 +18,11 @@
   "descNextName": "Leer, solange kein kommender Feiertag gefunden wurde.",
   "descNextIsHoliday": "Falsch, wenn überhaupt kein kommender Feiertag gefunden wurde.",
   "descNextDate": "Immer im ISO-Format (JJJJ-MM-TT), unabhängig vom in ioBroker eingestellten Datumsformat.",
-  "descNextDaysUntil": "0 bedeutet, dass kein kommender Feiertag gefunden wurde — ein echter liegt immer mindestens einen Tag voraus."
+  "descNextDaysUntil": "0 bedeutet, dass kein kommender Feiertag gefunden wurde — ein echter liegt immer mindestens einen Tag voraus.",
+  "removalHeader": "Löschen von Datenpunkten",
+  "removalInfo": "Der Adapter löscht Datenpunkte, die er nicht mehr braucht, zum Beispiel nach einem Update. Für Datenpunkte, die du mit history, sql oder influxdb aufzeichnest oder die ein anderer Adapter wie telegram nutzt, legst du hier fest, ob sie auch gelöscht werden und was mit ihren History-Werten passiert.",
+  "deleteRecordedStates": "Datenpunkte löschen",
+  "deleteRecordedStatesHelp": "An: Der Datenpunkt wird gelöscht. Aus: Er bleibt stehen, und das Log nennt ihn.",
+  "deleteRecordedHistory": "Auch die History-Werte löschen",
+  "deleteRecordedHistoryHelp": "An: Die in history, sql oder influxdb gespeicherten Werte des Datenpunkts werden mitgelöscht. Aus: Sie bleiben dort erhalten."
 }

@@ -1,47 +1,115 @@
 // K2 — date-holidays is the only data source, offline.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { computeHolidays } from "../lib/holiday-engine";
+import { Socket as DatagramSocket } from "node:dgram";
+import { Socket } from "node:net";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const CONFIG = {
-  country: "DE",
-  state: "",
-  region: "",
-  holidayTypes: ["public"],
-  excludeHolidays: [],
-  includeBridgeDays: false,
-};
+/** The holidays the calendar library knows, as month and day. */
+const library = vi.hoisted(() => ({ days: [] as string[] }));
 
-function compute(
-  holidays: { date: string; name: string; type: string; rule: string }[],
-): ReturnType<typeof computeHolidays> {
-  const source = { getHolidays: (y: number) => holidays.filter(h => h.date.startsWith(`${y}-`)) };
-  return computeHolidays(source as unknown as Parameters<typeof computeHolidays>[0], CONFIG, {
-    referenceDate: new Date(2026, 4, 1, 12),
-    systemLanguage: "en",
-  });
+vi.mock("date-holidays", () => {
+  class Holidays {
+    getCountries(): Record<string, string> {
+      return { DE: "Germany" };
+    }
+    getStates(): Record<string, string> {
+      return {};
+    }
+    getRegions(): Record<string, string> {
+      return {};
+    }
+    getLanguages(): string[] {
+      return ["en"];
+    }
+    setLanguages(): void {}
+    getTimezones(): string[] {
+      return [];
+    }
+    getRules(): object[] {
+      return library.days.map(rule => ({ rule }));
+    }
+    getHolidays(year: number): object[] {
+      return library.days.map(rule => {
+        const start = new Date(`${year}-${rule}T00:00:00`);
+        const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+        return { name: `Holiday ${rule}`, rule, type: "public", date: `${year}-${rule} 00:00:00`, start, end };
+      });
+    }
+  }
+  return { default: Holidays };
+});
+
+vi.mock("@iobroker/adapter-core", async () => {
+  const { FakeAdapter } = await import("../lib/adapter-fake.js");
+  class StubAdapter extends FakeAdapter {}
+  return {
+    Adapter: StubAdapter,
+    I18n: { init: vi.fn(() => Promise.resolve()), getTranslatedObject: (key: string) => ({ en: key }) },
+  };
+});
+
+import type { FakeAdapter } from "../lib/adapter-fake";
+import * as mainModule from "../main";
+
+/**
+ * One run on New Year's Day 2026 with a German calendar.
+ *
+ * @param days the holidays the calendar library knows, as month and day
+ * @returns the names of all holidays the calendar publishes
+ */
+async function published(days: string[]): Promise<unknown[]> {
+  library.days = days;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 0, 1, 0, 0, 30));
+  try {
+    const stub = new mainModule.PublicHolidaysAdapter() as unknown as FakeAdapter;
+    stub.config = { calendars: [{ uid: "a1", id: "cal-a", name: "cal-a", nameAuto: false, country: "DE" }] };
+    stub.objects.set("system.adapter.public-holidays.0", {
+      type: "instance",
+      common: { mode: "schedule", schedule: "0 0 * * *" },
+      native: {},
+    });
+    await stub.emit("ready");
+    return [...stub.states]
+      .filter(([id, state]) => id.startsWith(`${stub.namespace}.`) && id.endsWith(".name") && state.val !== "")
+      .map(([, state]) => state.val)
+      .sort();
+  } finally {
+    vi.useRealTimers();
+  }
 }
 
+/** Every attempt to reach the network. */
+const attempts: string[] = [];
+
+beforeEach(() => {
+  attempts.length = 0;
+  const refuse = (way: string) => (): never => {
+    attempts.push(way);
+    throw new Error("no network");
+  };
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => {
+    attempts.push("fetch");
+    return Promise.reject(new Error("no network"));
+  });
+  vi.spyOn(Socket.prototype, "connect").mockImplementation(refuse("connection"));
+  vi.spyOn(DatagramSocket.prototype, "send").mockImplementation(refuse("datagram"));
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("K2 date-holidays is the only data source", () => {
-  it("K2: the adapter depends on nothing but adapter-core and date-holidays at runtime", () => {
-    const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as {
-      dependencies: Record<string, string>;
-    };
-    expect(Object.keys(pkg.dependencies).sort()).toEqual(["@iobroker/adapter-core", "date-holidays"]);
+  it("K2: what date-holidays holds is published, and nothing beside it", async () => {
+    expect(await published(["01-02", "01-03"])).toEqual(["Holiday 01-02", "Holiday 01-02", "Holiday 01-03"]);
   });
 
-  it("K2: the result is exactly what the date-holidays source holds", () => {
-    const result = compute([{ date: "2026-05-01 00:00:00", name: "Labour Day", type: "public", rule: "05-01" }]);
-    expect(result.today).toEqual({ name: "Labour Day", isHoliday: true });
-    expect(result.next).toEqual({ name: "", isHoliday: false, date: "", daysUntil: 0 });
+  it("K2: without a holiday in date-holidays there is none", async () => {
+    expect(await published([])).toEqual([]);
   });
 
-  it("K2: an empty source gives no holiday at all", () => {
-    const result = compute([]);
-    expect([result.yesterday, result.today, result.tomorrow, result.dayAfterTomorrow].some(d => d.isHoliday)).toBe(
-      false,
-    );
-    expect(result.next.isHoliday).toBe(false);
+  it("K2: a run gets its holidays without reaching for the network", async () => {
+    expect(await published(["01-02"])).not.toEqual([]);
+    expect(attempts).toEqual([]);
   });
 });

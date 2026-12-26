@@ -7,7 +7,13 @@
 // The collision rule and the bridge-day algorithm come from src/lib/holiday-shared.ts — the SAME
 // module the runtime uses, so the preview cannot drift from what gets published.
 import Holidays from "date-holidays";
-import { buildScopeDays, isLoadableScopeKey, pickHolidayLanguages } from "../../src/lib/holiday-shared.js";
+import {
+  buildScopeDays,
+  countryNamer,
+  isLoadableScopeKey,
+  otherAreaRuleIds,
+  pickHolidayLanguages,
+} from "../../src/lib/holiday-shared.js";
 import { type MakeScopedHolidays, makeScopedHolidays, type ScopeSelection } from "./scoped-holidays";
 
 /** One entry of a country/state/region picker. */
@@ -18,9 +24,22 @@ export interface ScopeOption {
   label: string;
   /**
    * The key is written in mixed case, which date-holidays cannot load (it upper-cases every key and
-   * silently falls back to the broader scope) — the card says so instead of pretending.
+   * silently falls back to the broader scope) — a picker leaves it out (`offeredOptions`), and the card
+   * says so for one that is already stored.
    */
   unloadable?: boolean;
+}
+
+/**
+ * The options a picker offers: a scope date-holidays cannot compute is left out, except the one that is
+ * already stored — it stays visible, with the card's note, until the user picks another.
+ *
+ * @param options every option of the level
+ * @param stored the option of the stored value, null for none
+ * @returns the options to offer
+ */
+export function offeredOptions(options: ScopeOption[], stored: ScopeOption | null): ScopeOption[] {
+  return options.filter(o => !o.unloadable || o.value === stored?.value);
 }
 
 type MakeHolidays = () => Holidays;
@@ -49,33 +68,6 @@ function toOptions(
 }
 
 /**
- * The display name of a country in the admin language. date-holidays translates country names for
- * a handful of countries only, so a German list read "日本 (JP)" and
- * "Ελλάδα (GR)", and a search for "Japan" found nothing. `Intl.DisplayNames` knows every ISO region
- * in every browser language; `fallback: "none"` makes it say "unknown" (undefined) instead of echoing
- * the bare code, so the library's own name stays the fallback.
- *
- * @param lang the admin language
- * @returns a code → label function
- */
-function regionNamer(lang: string): (code: string, fallback: string) => string {
-  let names: Intl.DisplayNames | null = null;
-  try {
-    names = new Intl.DisplayNames([lang === "zh-cn" ? "zh-Hans" : lang], { type: "region", fallback: "none" });
-  } catch {
-    names = null;
-  }
-  return (code, fallback) => {
-    try {
-      return names?.of(code) ?? fallback;
-    } catch {
-      // A code Intl does not accept as a region (none today — a guard, not a case).
-      return fallback;
-    }
-  };
-}
-
-/**
  * The country options in the admin language.
  *
  * @param lang the admin language
@@ -83,7 +75,7 @@ function regionNamer(lang: string): (code: string, fallback: string) => string {
  * @returns the options, sorted by name
  */
 export function getCountryOptions(lang: string, makeHd: MakeHolidays = defaultMakeHolidays): ScopeOption[] {
-  return toOptions(makeHd().getCountries(lang), lang, regionNamer(lang));
+  return toOptions(makeHd().getCountries(lang), lang, countryNamer(lang));
 }
 
 /**
@@ -169,9 +161,10 @@ export function buildPreviewHolidays(
     return [];
   }
 
+  const make = options.makeHolidays ?? makeScopedHolidays;
   let hd: Holidays;
   try {
-    hd = (options.makeHolidays ?? makeScopedHolidays)(scope.country, scope.state, scope.region);
+    hd = make(scope.country, scope.state, scope.region);
   } catch {
     return [];
   }
@@ -184,6 +177,7 @@ export function buildPreviewHolidays(
     bridgeDays: scope.includeBridgeDays,
     country: scope.country,
     bridgeName: "",
+    otherAreaRules: () => otherAreaRuleIds(hd, scope.country, make),
   });
   const prefix = String(options.referenceYear);
   return Array.from(days.values())

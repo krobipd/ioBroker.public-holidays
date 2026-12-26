@@ -78,7 +78,7 @@ export function compute(
 }
 
 /** A holiday as a fake date-holidays instance hands it over. */
-export type FakeHoliday = Pick<SourceHoliday, "date" | "name" | "type" | "rule" | "substitute">;
+export type FakeHoliday = Pick<SourceHoliday, "date" | "start" | "end" | "name" | "type" | "rule" | "substitute">;
 
 /**
  * A fake scope constructor for the card's lists: every scope yields `byYear[year]`, and every call

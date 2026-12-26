@@ -18,5 +18,11 @@
   "descNextName": "Vuoto finché non è stata trovata alcuna festività futura.",
   "descNextIsHoliday": "Falso quando non è stata trovata alcuna festività futura.",
   "descNextDate": "Sempre in formato ISO (AAAA-MM-GG), indipendentemente dal formato data impostato in ioBroker.",
-  "descNextDaysUntil": "0 significa che non è stata trovata alcuna festività futura — una reale dista sempre almeno un giorno."
+  "descNextDaysUntil": "0 significa che non è stata trovata alcuna festività futura — una reale dista sempre almeno un giorno.",
+  "removalHeader": "Eliminazione dei punti dati",
+  "removalInfo": "L'adattatore elimina i punti dati di cui non ha più bisogno, ad esempio dopo un aggiornamento. Per i punti dati che registri con history, sql o influxdb o che un altro adattatore come telegram utilizza, qui scegli se eliminare anche questi e cosa succede ai loro dati storici.",
+  "deleteRecordedStates": "Elimina i punti dati",
+  "deleteRecordedStatesHelp": "Attivato: il punto dati viene eliminato. Disattivato: resta e il log lo indica.",
+  "deleteRecordedHistory": "Elimina anche i dati storici",
+  "deleteRecordedHistoryHelp": "Attivato: vengono eliminati anche i valori del punto dati salvati in history, sql o influxdb. Disattivato: restano lì."
 }

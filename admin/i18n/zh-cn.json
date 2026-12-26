@@ -18,5 +18,11 @@
   "descNextName": "尚未找到下一个节日时为空。",
   "descNextIsHoliday": "完全没有找到下一个节日时为假。",
   "descNextDate": "始终为 ISO 格式（YYYY-MM-DD），与 ioBroker 中设置的日期格式无关。",
-  "descNextDaysUntil": "0 表示没有找到下一个节日 — 真正的节日总是至少在一天之后。"
+  "descNextDaysUntil": "0 表示没有找到下一个节日 — 真正的节日总是至少在一天之后。",
+  "removalHeader": "删除数据点",
+  "removalInfo": "适配器会删除其不再需要的数据点，例如在更新之后。对于您使用 history、sql 或 influxdb 记录的数据点，或其他适配器（如 telegram）使用的数据点，您可以在此决定是否也将其删除，以及如何处理其历史数据。",
+  "deleteRecordedStates": "删除数据点",
+  "deleteRecordedStatesHelp": "开启：删除该数据点。关闭：保留该数据点，并在日志中列出。",
+  "deleteRecordedHistory": "同时删除历史数据",
+  "deleteRecordedHistoryHelp": "开启：同时删除该数据点保存在 history、sql 或 influxdb 中的值。关闭：这些值会保留在那里。"
 }

@@ -82,6 +82,13 @@ function runtimeYear(cfg: AdapterConfig, systemLanguage: string, year: number): 
 }
 
 describe("the card's preview is what the runtime publishes, day by day", () => {
+  it("an exclude whose rule a data update rewrote is gone on both sides (HU 24 December)", { timeout: 30000 }, () => {
+    const cfg = makeConfig({ country: "HU", holidayTypes: ["public"], excludeHolidays: ["12-24"] });
+    const card = preview({ country: "HU", types: ["public"], excludeHolidays: ["12-24"] }, "en", 2027);
+    expect(card.map(p => p.date)).not.toContain("2027-12-24");
+    expect(card.map(p => p.date)).toEqual([...runtimeYear(cfg, "en", 2027).keys()].sort());
+  });
+
   for (const [country, state, lang, year] of [
     ["DE", "BY", "de", 2026],
     ["AT", "", "ru", 2026],
@@ -126,7 +133,7 @@ describe("names in the system language, like the runtime (audit K1)", () => {
     expect(cn.find(p => p.date === "2026-01-01")?.name).toBe("元旦");
     // SG's data carries English only — the runtime publishes English there, so does the card.
     const sg = preview({ country: "SG", types: ["public"] }, "zh-cn");
-    expect(sg.find(p => p.date === "2026-01-01")?.name).toBe("New Year's Day");
+    expect(sg.find(p => p.date === "2026-01-01")?.name).toBe("New Year’s Day");
   });
 });
 
@@ -139,9 +146,9 @@ describe("country names in the admin language (audit K3)", () => {
 });
 
 describe("scopes date-holidays cannot load are marked", () => {
-  it("NZ/CAN Timaru and the Cook Islands' islands carry `unloadable`", () => {
-    expect(getRegionOptions("NZ", "CAN", "en").find(o => o.value === "Timaru")?.unloadable).toBe(true);
-    expect(getStateOptions("CK", "en").every(o => o.unloadable)).toBe(true);
+  it("the bundled data has none since 3.38.1: NZ/CAN Timaru and the Cook Islands' islands are plain options", () => {
+    expect(getRegionOptions("NZ", "CAN", "en").find(o => o.value === "TIMARU")?.unloadable).toBeUndefined();
+    expect(getStateOptions("CK", "en").some(o => o.unloadable)).toBe(false);
     expect(getStateOptions("DE", "en").some(o => o.unloadable)).toBe(false);
   });
 });
@@ -159,7 +166,7 @@ describe("exclude list: substitutes go with their holiday, switched-off types ar
 
   it("the label follows the system date format", () => {
     const [first] = excludes({ types: ["public"] }, "en", "MM/DD/YYYY");
-    expect(first.label).toBe("New Year's Day (01/01)");
+    expect(first.label).toBe("New Year’s Day (01/01)");
   });
 
   it("an exclude of a switched-off type is inactive, not an orphan", () => {

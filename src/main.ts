@@ -1,7 +1,17 @@
 import * as utils from "@iobroker/adapter-core";
 import { I18n } from "@iobroker/adapter-core";
 import { join } from "node:path";
+import { movedAway, openMoves, reconcileCalendarTree, touchesOpen } from "./lib/calendar-tree";
+import {
+  calendarName,
+  hasLegacySettings,
+  legacyCalendar,
+  legacyTakeover,
+  takenOverList,
+  usableCalendars,
+} from "./lib/calendars";
 import { configuredCountry, parseConfig } from "./lib/config";
+import { resumeMoves } from "./lib/datapoint-move";
 import { errText } from "./lib/err-text";
 import { KnownObjects } from "./lib/known-objects";
 import { errLine, oneLine } from "./lib/log-text";
@@ -13,21 +23,41 @@ import {
   emptyResult,
   logAvailableHolidays,
 } from "./lib/holiday-engine";
-import { pickHolidayLanguages } from "./lib/holiday-shared";
-import { migrateNativeKeys, type NativeKeyMigration } from "./lib/native-key-migration";
 import {
+  CALENDAR_LIST_KEY,
+  listDamage,
+  pickHolidayLanguages,
+  readCalendarList,
+  treeCalendars,
+} from "./lib/holiday-shared";
+import { migrateNativeKeys, type NativeKeyMigration } from "./lib/native-key-migration";
+import { reportRemovals } from "./lib/object-removal";
+import {
+  calendarSummaryLine,
+  DAMAGED_LIST_TEXT,
+  forCalendar,
   hostZoneNote,
+  listDamageText,
+  NO_CALENDAR_TEXT,
   scopeIssueText,
+  skippedCalendarText,
   staleExcludesText,
-  summaryLine,
   systemCountryProblemText,
 } from "./lib/run-messages";
-import { cleanupDeprecatedStates, ensureObjects, publishStates } from "./lib/state-publisher";
-import { getSystemConfig } from "./lib/system-config";
+import { failStart, SettingsError } from "./lib/start-failure";
+import {
+  CALENDAR_CHANNELS,
+  cleanupDeprecatedStates,
+  ensureCalendarObjects,
+  publishCalendarStates,
+} from "./lib/state-publisher";
+import { getSystemConfig, type SystemConfig } from "./lib/system-config";
+import type { Calendar, ComputedHolidays } from "./lib/types";
 
 /**
  * Settings keys earlier versions declared and this one no longer reads — nulled on the first start
- * after an update by the fleet helper (js-controller never deletes a native key):
+ * after an update by the fleet helper (js-controller never deletes a native key). The keys of the
+ * single calendar of 0.20.x are taken over in the same write (migrateSettings):
  * - `excludePublic`: the exclude field of the pre-0.9.0 config.
  * - `holidays`: the previous owner's 0.0.x releases on npm (Jey-Cee) declared it.
  */
@@ -35,11 +65,42 @@ const MIGRATIONS: NativeKeyMigration[] = [{ drop: "excludePublic" }, { drop: "ho
 
 /** The adapter: one holiday run per start, then it stops (schedule mode). */
 export class PublicHolidaysAdapter extends utils.Adapter {
+  /** Set once the instance is stopping (onUnload began): a stop during the start is no start failure. */
+  private stopping = false;
+  /** The run, from `ready` on: a stop that comes meanwhile reports done only after its last write. */
+  private running: Promise<void> | null = null;
+
   /** @param options the adapter options js-controller passes in */
   public constructor(options: Partial<utils.AdapterOptions> = {}) {
     super({ ...options, name: "public-holidays" });
-    this.on("ready", this.onReady.bind(this));
+    this.on("ready", this.ready.bind(this));
     this.on("unload", this.onUnload.bind(this));
+  }
+
+  /**
+   * The settings migration of this start, in ONE write (each write of the own instance object costs a
+   * restart): the keys of MIGRATIONS, and — on the first start after an update from 0.20.x — the
+   * takeover of the single calendar the whole instance was into the calendar list (takenOverList).
+   * Every old key is a rename source onto the list, so the list is written whichever of them the
+   * installation still holds, and every one of them is cleared in the same write. When the instance
+   * cannot be read, this run works with the taken-over list, as it does after a failed write: the
+   * default list would move the tree to a folder it leaves again on the next start.
+   *
+   * @returns true when the instance object was written and the restart is coming
+   */
+  private async migrateSettings(): Promise<boolean> {
+    const native = this.config as Record<string, unknown>;
+    let list: unknown[] | undefined;
+    if (hasLegacySettings(native)) {
+      const system = await getSystemConfig(this);
+      const calendar = legacyCalendar(native, system.country ? resolveCountry(system.country).code : "");
+      list = takenOverList(native[CALENDAR_LIST_KEY], calendar);
+    }
+    const written = await migrateNativeKeys(this, [...legacyTakeover(() => list), ...MIGRATIONS], errText);
+    if (!written && list) {
+      native[CALENDAR_LIST_KEY] = list;
+    }
+    return written;
   }
 
   /**
@@ -97,6 +158,12 @@ export class PublicHolidaysAdapter extends utils.Adapter {
     }
   }
 
+  /** @returns the run, kept for a stop that comes while it writes */
+  private ready(): Promise<void> {
+    this.running = this.onReady();
+    return this.running;
+  }
+
   private async onReady(): Promise<void> {
     try {
       // The translations load first (fleet form): js-controller delivers messages before onReady has
@@ -106,7 +173,7 @@ export class PublicHolidaysAdapter extends utils.Adapter {
       // Every instance-object change restarts the instance, so there is no point computing
       // and publishing in a process that is on its way out. The settings migration comes first
       // (fleet form); an installation that needs both writes restarts twice, once per write.
-      if (await migrateNativeKeys(this, MIGRATIONS, errText)) {
+      if (await this.migrateSettings()) {
         void this.stop?.();
         return;
       }
@@ -115,97 +182,190 @@ export class PublicHolidaysAdapter extends utils.Adapter {
         return;
       }
 
-      // The own tree, read once: every object write below is compared against it (fleet master).
+      // A setting that holds no list at all is damaged: creating, moving or deleting folders from it
+      // could take a user's tree away, so the run changes nothing — not even a move an earlier start
+      // left unfinished — and ends as a settings error (fleet start-failure standard): one error line,
+      // a notification, and the instance waits for the user to save the settings.
+      const list = readCalendarList(this.config as Record<string, unknown>);
+      if (!list) {
+        throw new SettingsError(DAMAGED_LIST_TEXT);
+      }
+
+      // A move an earlier start left unfinished is completed before the tree is read (fleet move
+      // master); then the own tree, read once: every object write below is compared against it, and
+      // it forgets every id a move takes away (fleet master). What could not be completed stays open:
+      // nothing is made, moved or deleted there in this run.
       const known = new KnownObjects(this);
+      const open = openMoves(
+        this.namespace,
+        await resumeMoves(this, errText, {
+          remove: movedAway(known),
+          write: (id, obj) => known.replace(id, obj),
+        }),
+      );
       await known.load();
 
       this.log.debug("Computing holidays...");
       const sysConfig = await getSystemConfig(this);
-      const raw = this.config as Record<string, unknown>;
+      if (list.length === 0) {
+        this.log.warn(NO_CALENDAR_TEXT);
+      }
+      // Nothing is deleted while an entry is damaged: a folder without a calendar may be that entry's.
+      const damage = listDamage(this.config as Record<string, unknown>);
+      for (const d of damage) {
+        this.log.warn(listDamageText(d));
+      }
+      const { calendars, skipped } = usableCalendars(list);
+      for (const s of skipped) {
+        this.log.warn(skippedCalendarText(s));
+      }
 
-      let detectedCountry = "";
+      let systemCountry = "";
       let systemCountryProblem = "";
-      if (!configuredCountry(raw) && sysConfig.country) {
+      if (sysConfig.country) {
         const detected = resolveCountry(sysConfig.country);
-        detectedCountry = detected.code;
-        if (detectedCountry) {
-          this.log.debug(`Using system country: ${detectedCountry}`);
-        } else {
+        systemCountry = detected.code;
+        if (!systemCountry) {
           systemCountryProblem = systemCountryProblemText(detected.reason, sysConfig.country);
         }
       }
+      const folders = calendars.map(c => ({
+        id: c.id,
+        uid: c.uid,
+        name: calendarName(c.settings, systemCountry, sysConfig.language),
+      }));
 
-      const config = parseConfig(raw, detectedCountry);
-      if (!config) {
-        this.log.warn(systemCountryProblem || "No country configured — open adapter settings");
-        // Publish a truthful empty result instead of leaving the previous run's values standing
-        // (the same reasoning as the empty type selection below): a `today.isHoliday` that stays
-        // `true` forever because the country was cleared is a wrong datapoint with no expiry.
-        await ensureObjects(this, known);
-        await publishStates(this, emptyResult());
-        void this.stop?.();
-        return;
+      // The tree follows the list before anything is published: the folder of a deleted calendar
+      // goes, a folder whose calendar got a new id moves there, the tree of 0.20.x moves into the
+      // first calendar's folder (calendar-tree.ts); the pass says where each calendar lives now. The
+      // values are read after the moves, so a moved value that did not change is not written again.
+      await cleanupDeprecatedStates(this, known, id => touchesOpen(open, id));
+      const changes = await reconcileCalendarTree(this, known, treeCalendars(list), folders, open, damage.length > 0);
+      const stored = await this.getStatesAsync(`${this.namespace}.*`);
+
+      const results: Array<{ id: string; computed: ComputedHolidays }> = [];
+      for (const [i, home] of changes.homes.entries()) {
+        const calendar = calendars[i];
+        if ("reason" in home) {
+          const position = list.indexOf(calendar.settings) + 1;
+          this.log.warn(skippedCalendarText({ position, reason: home.reason, id: calendar.id }));
+          continue;
+        }
+        const { id, elsewhere } = home;
+        // the lines name the place its datapoints live at: the instance itself while the whole tree of
+        // 0.20.x could not move
+        const place = elsewhere.size === CALENDAR_CHANNELS.length ? this.namespace : id;
+        const computed = this.computeCalendar(
+          { ...calendar, id: place },
+          sysConfig,
+          systemCountry,
+          systemCountryProblem,
+        );
+        await ensureCalendarObjects(known, { ...folders[i], id }, elsewhere);
+        await publishCalendarStates(this, stored, id, computed, elsewhere);
+        results.push({ id: place, computed });
       }
-
-      // Every holiday type unchecked filters everything away — one click on the "public" box is
-      // enough to get there. Say so instead of publishing empty states without a word, and keep
-      // going: stopping here would leave yesterday's values standing, which is worse than a
-      // truthful empty result.
-      if (config.holidayTypes.length === 0) {
-        this.log.warn("No holiday type is enabled — no holidays will be reported; enable at least one in the settings");
-      }
-
-      // ONE date-holidays instance for language detection, scope checks and computation —
-      // getLanguages() is country-scoped, so the full-scope instance answers it (audit finding L4).
-      const hd = createHolidaysInstance(config);
-      const languages = pickHolidayLanguages(sysConfig.language, hd.getLanguages());
-      hd.setLanguages(languages);
-      this.log.debug(`System language: ${oneLine(sysConfig.language)}, holiday languages: [${languages.join(", ")}]`);
-
-      const zoneNote = hostZoneNote(
-        Intl.DateTimeFormat().resolvedOptions().timeZone,
-        config.country,
-        hd.getTimezones(),
-      );
-      if (zoneNote) {
-        this.log.debug(zoneNote);
-      }
-
-      const issue = detectScopeIssue(hd, config);
-      if (issue) {
-        this.log.warn(scopeIssueText(issue, config));
-      }
-
-      const computed = computeHolidays(hd, config, { systemLanguage: sysConfig.language });
-      if (computed.unmatchedExcludes.length > 0) {
-        this.log.warn(staleExcludesText(computed.unmatchedExcludes));
-      }
-
-      // Guarded, not unconditional: the listing computes an extra year and builds a line naming
-      // every holiday, which is pure waste while nobody reads debug output (audit finding F12).
-      if (this.log.level === "debug" || this.log.level === "silly") {
-        logAvailableHolidays(hd, config, msg => this.log.debug(msg));
-      }
-
-      await cleanupDeprecatedStates(this, known);
-      await ensureObjects(this, known);
-      await publishStates(this, computed);
 
       // Logged at info on every run — the start run and each daily schedule run — so the next
-      // holiday is always visible in the log (krobi 2026-08-10). Written AFTER the states, so the
-      // line never reports values that did not reach the database.
-      this.log.info(summaryLine(computed, sysConfig.dateFormat));
+      // holiday is always visible in the log (krobi 2026-08-10), one line naming every calendar.
+      // Written AFTER the states, so the line never reports values that did not reach the database.
+      if (results.length > 0) {
+        this.log.info(calendarSummaryLine(results, sysConfig.dateFormat));
+      }
+
+      // A removed folder may have kept a recorded datapoint (the user's deletion options): the fleet
+      // removal names it on a timer, which the stop would clear — so it is written now.
+      reportRemovals(this);
+      void this.stop?.();
     } catch (err: unknown) {
-      this.log.error(`onReady failed: ${errLine(err)}`);
       // The Sentry plugin only hooks uncaught exceptions — a caught error has to be handed over
-      // (plugin README, "Send specific errors to Sentry"). The two other catches (instance-object
-      // repair, deprecated-state cleanup) stay quiet on purpose: expected broker hiccups with a
-      // local fallback, not adapter defects.
-      if (this.supportsFeature("PLUGINS")) {
+      // (plugin README, "Send specific errors to Sentry"), and before failStart, which ends the
+      // process. A settings error is the user's to fix, not an adapter defect, and a stop during
+      // the start is no failure at all. The two other catches (instance-object repair,
+      // deprecated-state cleanup) stay quiet on purpose: expected broker hiccups with a local
+      // fallback, not adapter defects.
+      if (!this.stopping && !(err instanceof SettingsError) && this.supportsFeature("PLUGINS")) {
         await this.reportToSentry(err);
       }
+      // src/lib/start-failure.ts (fleet master): one error line, then exit code 11 with a
+      // notification for a settings error, 6 for anything else; a stop during the start one
+      // debug line. Nothing to clean up: the run holds no connection, timer or server.
+      await failStart(this, err, { stopping: this.stopping });
     }
-    void this.stop?.();
+  }
+
+  /**
+   * One calendar's result. A calendar without a country (none set, and the system country does not
+   * resolve) publishes a truthful empty result instead of leaving the previous run's values standing:
+   * a `today.isHoliday` that stays `true` forever because the country was cleared is a wrong datapoint
+   * with no expiry. Every line names the calendar.
+   *
+   * @param calendar the calendar
+   * @param sysConfig the system settings
+   * @param systemCountry the system country's code ("" when it does not resolve)
+   * @param systemCountryProblem why the system country does not resolve ("" when it does or is unset)
+   * @returns the result to publish
+   */
+  private computeCalendar(
+    calendar: Calendar,
+    sysConfig: SystemConfig,
+    systemCountry: string,
+    systemCountryProblem: string,
+  ): ComputedHolidays {
+    const { id, settings } = calendar;
+    const configured = configuredCountry(settings);
+    const config = parseConfig(settings, configured ? "" : systemCountry);
+    if (!config) {
+      this.log.warn(forCalendar(id, systemCountryProblem || "No country configured — open adapter settings"));
+      return emptyResult();
+    }
+    if (!configured) {
+      this.log.debug(forCalendar(id, `Using system country: ${config.country}`));
+    }
+
+    // Every holiday type unchecked filters everything away — one click on the "public" box is
+    // enough to get there. Say so instead of publishing empty states without a word, and keep
+    // going: stopping here would leave yesterday's values standing, which is worse than a
+    // truthful empty result.
+    if (config.holidayTypes.length === 0) {
+      this.log.warn(
+        forCalendar(
+          id,
+          "No holiday type is enabled — no holidays will be reported; enable at least one in the settings",
+        ),
+      );
+    }
+
+    // ONE date-holidays instance for language detection, scope checks and computation —
+    // getLanguages() is country-scoped, so the full-scope instance answers it (audit finding L4).
+    const hd = createHolidaysInstance(config);
+    const languages = pickHolidayLanguages(sysConfig.language, hd.getLanguages());
+    hd.setLanguages(languages);
+    this.log.debug(
+      forCalendar(id, `System language: ${oneLine(sysConfig.language)}, holiday languages: [${languages.join(", ")}]`),
+    );
+
+    const zoneNote = hostZoneNote(Intl.DateTimeFormat().resolvedOptions().timeZone, config.country, hd.getTimezones());
+    if (zoneNote) {
+      this.log.debug(forCalendar(id, zoneNote));
+    }
+
+    const issue = detectScopeIssue(hd, config);
+    if (issue) {
+      this.log.warn(forCalendar(id, scopeIssueText(issue, config)));
+    }
+
+    const computed = computeHolidays(hd, config, { systemLanguage: sysConfig.language });
+    if (computed.unmatchedExcludes.length > 0) {
+      this.log.warn(forCalendar(id, staleExcludesText(computed.unmatchedExcludes)));
+    }
+
+    // Guarded, not unconditional: the listing computes an extra year and builds a line naming
+    // every holiday, which is pure waste while nobody reads debug output (audit finding F12).
+    if (this.log.level === "debug" || this.log.level === "silly") {
+      logAvailableHolidays(hd, config, msg => this.log.debug(forCalendar(id, msg)));
+    }
+    return computed;
   }
 
   /**
@@ -226,16 +386,22 @@ export class PublicHolidaysAdapter extends utils.Adapter {
   }
 
   /**
-   * Deliberately empty apart from the callback: this adapter holds no connection, no timer and
-   * no device marker — it computes, publishes and stops itself. There is nothing that would have
-   * to be written on the way out, so nothing has to be awaited before reporting done. What DID
-   * matter is that `onUnload` runs at all, which is why the manifest no longer declares
-   * `supportedMessages.stopInstance` (see {@link repairInstanceObject}).
+   * The stop marker, then the callback — after the last write of a run that is still going: what is
+   * written after the callback never reaches the database, and a moved calendar would be left with
+   * half its values. Nothing else has to be closed: this adapter holds no connection and no device
+   * marker, and its own stop comes at the end of the run. The marker tells a start that fails because
+   * the instance closes from a start failure (failStart). `onUnload` runs at all only because the
+   * manifest no longer declares `supportedMessages.stopInstance` (see {@link repairInstanceObject}).
    *
    * @param callback js-controller's "shutdown finished" signal
    */
   private onUnload(callback: () => void): void {
-    callback();
+    this.stopping = true;
+    if (!this.running) {
+      callback();
+      return;
+    }
+    void this.running.catch(() => undefined).finally(callback);
   }
 }
 
