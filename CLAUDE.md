@@ -64,7 +64,7 @@ src-admin/                    → Admin-8-Karte (Module-Federation-Remote, guiAp
                                 eines Kalenders) + Tiers.tsx (die fünf Stufen) + scope-options.ts / exclude-options.ts (pure
                                 Logik auf holiday-shared) + scoped-holidays.ts (eine Gebiets-Konstruktion)
 admin/custom/                 → gebauter Karten-Bau, git-getrackt (`npm run build:admin`)
-scripts/check-date-holidays.mjs → Entwickler-Werkzeug `npm run update:date-holidays` (neueste Fassung für den Node-Boden: Wurzel + Karten-Pin + gleiche Unterpakete + Test + Neubau)
+scripts/check-date-holidays.mjs → Entwickler-Werkzeug `npm run update:date-holidays` (neueste Fassung für den Node-Boden: Wurzel + Karten-Pin + gleiche Unterpakete + Test + Neubau); die Fassung wählt `src/lib/date-holidays-version.ts` (`newestRunningOn`, IMPORT-FREI, auch der Wächter zu P-01 fragt sie, der Lauf nicht)
 test/date-holidays-tree.mjs → die Pakete, mit denen date-holidays rechnet, aus einer Lock-Datei (Werkzeug und Wächter)
 ```
 

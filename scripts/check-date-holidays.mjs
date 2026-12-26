@@ -38,6 +38,8 @@ import { fileURLToPath } from "node:url";
 import { dateHolidaysTree } from "../test/date-holidays-tree.mjs";
 
 const requireFrom = createRequire(import.meta.url);
+// require, not import: for a .ts file in a package without a "type" field import prints a warning (Node 22.22).
+const { floorMajor, newestRunningOn } = requireFrom("../src/lib/date-holidays-version.ts");
 const adapterRoot = fileURLToPath(new URL("..", import.meta.url));
 
 /**
@@ -52,35 +54,9 @@ function readInstalled() {
 }
 
 // --- 1. currency: install the newest release that runs on the adapter's Node floor ---
-/**
- * The lowest Node major a `>=X[.Y.Z]` range admits; anything else is not understood.
- *
- * @param range an `engines.node` value
- * @returns the major, or undefined for a form this tool does not read
- */
-function floorMajor(range) {
-  const m = /^\s*>=\s*v?(\d+)(?:\.\d+){0,2}\s*$/.exec(range);
-  return m ? Number(m[1]) : undefined;
-}
-
-/**
- * Whether a release with this `engines.node` installs on every Node the adapter supports.
- *
- * @param engines the release's `engines.node`, "" when it declares none
- * @param adapterMajor the lowest Node major the adapter supports
- * @returns true when it installs under engine-strict on that Node
- */
-function runsOn(engines, adapterMajor) {
-  if (engines === "") {
-    return true;
-  }
-  const needs = floorMajor(engines);
-  return needs !== undefined && needs <= adapterMajor;
-}
-
 const npmView = args => execSync(`npm view ${args}`, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 let installed = readInstalled();
-let latest = null;
+let latest;
 let changed = false;
 const adapterEngines = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8"))
   .engines?.node;
@@ -92,20 +68,13 @@ if (adapterMajor === undefined) {
   process.exit(1);
 }
 try {
-  const released = JSON.parse(npmView("date-holidays versions --json"))
-    .filter(v => /^\d+\.\d+\.\d+$/.test(v))
-    .sort((a, b) => {
-      const [x, y] = [a, b].map(v => v.split(".").map(Number));
-      return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
-    });
-  for (const v of released) {
-    const engines = npmView(`date-holidays@${v} engines.node`).trim();
-    if (runsOn(engines, adapterMajor)) {
-      latest = v;
-      break;
-    }
-    console.log(`· date-holidays ${v} needs Node ${engines}, the adapter supports >=${adapterMajor} — skipped.`);
-  }
+  latest = newestRunningOn(
+    JSON.parse(npmView("date-holidays versions --json")),
+    v => npmView(`date-holidays@${v} engines.node`).trim(),
+    adapterMajor,
+    (v, engines) =>
+      console.log(`· date-holidays ${v} needs Node ${engines}, the adapter supports >=${adapterMajor} — skipped.`),
+  );
 } catch (e) {
   console.warn(`⚠️  Could not query npm for the date-holidays releases (${e.message}). Skipping currency check.`);
 }

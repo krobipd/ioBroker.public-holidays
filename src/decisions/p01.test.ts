@@ -1,10 +1,10 @@
 // P-01 — every release ships the newest version of the calendar library that runs with the ioBroker standard valid at the
 // time, fixed inside the adapter package; the settings page computes with exactly the same version; new holiday data
 // comes with an adapter update only.
-// (Which version is the newest only npm knows, and a guard has no network: `npm run update:date-holidays` picks it.)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { newestRunningOn } from "../lib/date-holidays-version";
 
 interface Locked {
   version: string;
@@ -48,6 +48,21 @@ describe("P-01 the calendar library travels inside the adapter package", () => {
   it("P-01: the shipped version runs with the lowest Node.js version of the ioBroker standard", () => {
     // ioBroker's own test package names the lowest Node.js version an adapter has to run with.
     expect(lowestNode(locked("date-holidays"))).toBeLessThanOrEqual(lowestNode(locked("@iobroker/testing")));
+  });
+
+  it("P-01: of all releases the newest one that runs with that Node.js version is taken", () => {
+    const standard = lowestNode(locked("@iobroker/testing"));
+    // What npm would answer: the newest release needs a higher Node.js version than the standard names.
+    const npm: Record<string, string> = {
+      "2.0.0": `>=${standard}`,
+      "3.0.0": `>=${standard}`,
+      "4.0.0": `>=${standard + 1}`,
+      "1.0.0": `>=${standard}`,
+    };
+    const taken = (node: number): string | undefined => newestRunningOn(Object.keys(npm), v => npm[v], node);
+    expect(taken(standard)).toBe("3.0.0");
+    // Once the standard names that Node.js version, the newest release is taken.
+    expect(taken(standard + 1)).toBe("4.0.0");
   });
 
   it("P-01: the adapter package carries it, so new holiday data comes with an adapter update only", () => {
