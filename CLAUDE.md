@@ -65,6 +65,7 @@ src-admin/                    → Admin-8-Karte (Module-Federation-Remote, guiAp
                                 Logik auf holiday-shared) + scoped-holidays.ts (eine Gebiets-Konstruktion)
 admin/custom/                 → gebauter Karten-Bau, git-getrackt (`npm run build:admin`)
 scripts/check-date-holidays.mjs → Entwickler-Werkzeug `npm run update:date-holidays` (neueste Fassung für den Node-Boden: Wurzel + Karten-Pin + gleiche Unterpakete + Test + Neubau); die Fassung wählt `src/lib/date-holidays-version.ts` (`newestRunningOn`, IMPORT-FREI, auch der Wächter zu P-01 fragt sie, der Lauf nicht)
+date-holidays-releases.json   → alle Freigaben von date-holidays mit ihrem `engines.node`, geführt vom Werkzeug darüber; eine neuere als `verified` in upstream.json hält es an; der Wächter zu P-01 prüft daran die ausgelieferte Fassung ohne Netz
 test/date-holidays-tree.mjs → die Pakete, mit denen date-holidays rechnet, aus einer Lock-Datei (Werkzeug und Wächter)
 ```
 
@@ -141,7 +142,8 @@ und next × (name, isHoliday, date, daysUntil `unit: d`) = 12 States, 17 Objekte
   (`country-resolution`), Orchestrierung über einen Stub mit Datenbank-Semantik (`main.test.ts`: die Tests lösen
   `ready`/`unload` über die registrierten Handler aus; JSON-Merge, Kopien, Schreibzähler), Umzug im Start und am Baum
   auf dem Flotten-`FakeAdapter` (`main-tree.test.ts`, `calendar-tree.test.ts`: 0.20.x-Baum, neue Kennung, Kette,
-  Ring, belegtes Ziel und offener Umzug über mehrere Starts, kaputte Liste, zweiter Start ohne Schreiben), Wächter (`single-source`,
+  Ring, belegtes Ziel und offener Umzug über mehrere Starts, kaputte Liste, zweiter Start ohne Schreiben), Läufe gegen
+  eine erfundene Bibliothek (`main-library.test.ts`: Abwahl, wenn ein anderes Gebiet beteiligt ist, nicht berechenbare Gebiete), Wächter (`single-source`,
   `instance-objects-reach`, `country-count`, `date-holidays-currency`).
 - **Karten-Suite** (`src-admin/vitest.config.ts`, Flotten-Master, jsdom, gegen die echte `ConfigGeneric`):
   `CalendarsConfig.test.tsx` (Liste, Ordnerfeld, „Kennung neu bilden“, Umzugs- und Löschhinweise) plus die

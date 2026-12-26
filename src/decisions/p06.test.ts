@@ -43,23 +43,31 @@ async function nameOn(country: string, language: string, day: Date, channel = "t
 }
 
 const CHRISTMAS = new Date(2026, 11, 25, 0, 0, 30);
-const CHRISTMAS_EVE = new Date(2026, 11, 24, 0, 0, 30);
 const FIRST_MONDAY_OF_SEPTEMBER = new Date(2026, 8, 7, 0, 0, 30);
+/** The United States have no holiday of any type between this day and the first Monday of September. */
+const END_OF_AUGUST = new Date(2026, 7, 31, 0, 0, 30);
+const BELGIAN_NATIONAL_DAY = new Date(2026, 6, 21, 0, 0, 30);
 
 describe("P-06 the names usual in the country", () => {
   it('P-06: in Austria 25 December is "Christtag"', async () => {
     expect(await nameOn("AT", "de", CHRISTMAS)).toBe("Christtag");
   });
 
-  it("P-06: the next holiday carries the same name", async () => {
-    expect(await nameOn("AT", "de", CHRISTMAS_EVE, "next")).toBe("Christtag");
-  });
-
   it("P-06: another country's own names count the same way", async () => {
     expect(await nameOn("US", "en", FIRST_MONDAY_OF_SEPTEMBER)).toBe("Labor Day");
   });
 
-  it("P-06: the names are in the system language", async () => {
-    expect(await nameOn("AT", "en", CHRISTMAS)).toBe("Christmas Day");
+  it("P-06: the next holiday carries the country's own name, too", async () => {
+    expect(await nameOn("US", "en", END_OF_AUGUST, "next")).toBe("Labor Day");
   });
+
+  it.each([
+    ["fr", "Fête nationale"],
+    ["nl", "Nationale feestdag"],
+  ])(
+    "P-06: a country with several languages: the name is the one in the system language %s",
+    async (language, name) => {
+      expect(await nameOn("BE", language, BELGIAN_NATIONAL_DAY)).toBe(name);
+    },
+  );
 });

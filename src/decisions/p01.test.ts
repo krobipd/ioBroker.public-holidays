@@ -44,7 +44,29 @@ function lowestNode(pkg: Locked): number {
   return Number(/^>=\s*(\d+)/.exec(pkg.engines?.node ?? "")?.[1]);
 }
 
+/**
+ * Every release of the calendar library with the Node.js version it needs, as scripts/check-date-holidays.mjs reads
+ * them from npm.
+ *
+ * @returns version → its `engines.node`, "" for none
+ */
+function releases(): Record<string, string> {
+  return readJson("date-holidays-releases.json") as Record<string, string>;
+}
+
 describe("P-01 the calendar library travels inside the adapter package", () => {
+  it("P-01: the list of releases reaches up to the newest one", () => {
+    // upstream.json names the newest release npm had when the library was last reviewed.
+    const [newest] = Object.keys(releases()).sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+    expect(newest).toBe((readJson("upstream.json") as { verified: string }).verified);
+  });
+
+  it("P-01: the shipped version is the newest release that runs with the ioBroker standard", () => {
+    const list = releases();
+    const standard = lowestNode(locked("@iobroker/testing"));
+    expect(locked("date-holidays").version).toBe(newestRunningOn(Object.keys(list), v => list[v], standard));
+  });
+
   it("P-01: the shipped version runs with the lowest Node.js version of the ioBroker standard", () => {
     // ioBroker's own test package names the lowest Node.js version an adapter has to run with.
     expect(lowestNode(locked("date-holidays"))).toBeLessThanOrEqual(lowestNode(locked("@iobroker/testing")));

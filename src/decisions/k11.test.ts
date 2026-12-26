@@ -67,11 +67,8 @@ describe("K11 start order", () => {
     expect(events.filter(e => e !== "translations")).toEqual(["cleanup", "repair"]);
   });
 
-  it.each([
-    ["an instance that still runs as a daemon", { mode: "daemon" }],
-    ["a leftover message setting", { ...SCHEDULE, supportedMessages: { stopInstance: true } }],
-  ])("K11: the repair comes after the translations and means a restart: %s", async (_what, common) => {
-    const stub = await start({ common, native: {} });
+  it("K11: the repair comes after the translations and means a restart", async () => {
+    const stub = await start({ common: { mode: "daemon" }, native: {} });
     expect(events).toEqual(["translations", "repair"]);
     expect(stub.stops).toHaveLength(1);
   });

@@ -371,6 +371,35 @@ describe("onReady — happy path", () => {
     }
   });
 
+  it("names the next holiday in one line only, in a run that changes nothing as well", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-20T00:00:30"));
+    const { internal, stub } = setup({ country: "AT" });
+    for (const run of ["first", "second"]) {
+      stub.logs.length = 0;
+      await internal.onReady();
+      expect(
+        stub.logs.filter(l => l.msg.includes("National Holiday")).map(l => l.level),
+        run,
+      ).toEqual(["info"]);
+    }
+  });
+
+  it("publishes the name of each day and of the next holiday, in the system language", async () => {
+    vi.useFakeTimers();
+    const names = async (language: string): Promise<unknown[]> => {
+      vi.setSystemTime(new Date("2026-12-24T00:00:30"));
+      const { internal, stub } = setup({ country: "AT" });
+      stub.objects.set("system.config", { common: { language } });
+      await internal.onReady();
+      return ["yesterday", "today", "tomorrow", "dayAfterTomorrow", "next"].map(
+        channel => stub.states.get(`${CAL}.${channel}.name`)?.val,
+      );
+    };
+    expect(await names("de")).toEqual(["", "", "Christtag", "Stefanitag", "Christtag"]);
+    expect(await names("en")).toEqual(["", "", "Christmas Day", "Boxing Day", "Christmas Day"]);
+  });
+
   it("removes deprecated states left over from older versions", async () => {
     const { internal, stub } = setup({ country: "DE" });
     stub.objects.set("public-holidays.0.next.duration", { type: "state" });

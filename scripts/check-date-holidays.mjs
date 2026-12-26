@@ -17,6 +17,10 @@
 // 2026-12-17, PR #72). Step 4 below runs `npm test` against the new library right after, so an API
 // break shows at once.
 //
+// The releases npm lists stand with their `engines.node` in date-holidays-releases.json, checked in so that
+// the guard of sealed decision P-01 judges the choice without a network. This tool keeps the list; a
+// release newer than the one `upstream.json` names as reviewed (`verified`) stops it before anything changes.
+//
 // Parity (the reason this gate touches src-admin): the admin card (src-admin) bundles its OWN
 // date-holidays at build time and computes the country/state/region cascade + live preview from
 // it, while the runtime uses the root-installed copy. src-admin is exact-pinned and ignored by
@@ -67,16 +71,44 @@ if (adapterMajor === undefined) {
   );
   process.exit(1);
 }
+const listPath = fileURLToPath(new URL("../date-holidays-releases.json", import.meta.url));
+const listed = readFileSync(listPath, "utf8");
+let releases;
 try {
+  const known = JSON.parse(listed);
+  // A published release keeps its engines, so npm is asked for the new ones only.
+  releases = Object.fromEntries(
+    JSON.parse(npmView("date-holidays versions --json")).map(v => [
+      v,
+      known[v] ?? npmView(`date-holidays@${v} engines.node`).trim(),
+    ]),
+  );
+} catch (e) {
+  console.warn(`⚠️  Could not query npm for the date-holidays releases (${e.message}). Skipping currency check.`);
+}
+if (releases) {
+  const versions = Object.keys(releases);
+  const { verified } = JSON.parse(readFileSync(fileURLToPath(new URL("../upstream.json", import.meta.url)), "utf8"));
+  const newest = newestRunningOn(versions, () => "", adapterMajor);
+  if (newest !== verified) {
+    console.error(
+      `✗ date-holidays ${newest} is out, upstream.json names ${verified} as reviewed — review the new release, ` +
+        `raise "verified", then re-run.`,
+    );
+    process.exit(1);
+  }
+  const list = `${JSON.stringify(releases, null, 2)}\n`;
+  if (list !== listed) {
+    writeFileSync(listPath, list);
+    console.log("✓ date-holidays-releases.json updated — 'git add date-holidays-releases.json' before commit.");
+  }
   latest = newestRunningOn(
-    JSON.parse(npmView("date-holidays versions --json")),
-    v => npmView(`date-holidays@${v} engines.node`).trim(),
+    versions,
+    v => releases[v],
     adapterMajor,
     (v, engines) =>
       console.log(`· date-holidays ${v} needs Node ${engines}, the adapter supports >=${adapterMajor} — skipped.`),
   );
-} catch (e) {
-  console.warn(`⚠️  Could not query npm for the date-holidays releases (${e.message}). Skipping currency check.`);
 }
 if (latest && installed !== latest) {
   console.log(

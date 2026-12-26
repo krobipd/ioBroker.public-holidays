@@ -68,6 +68,7 @@ describe("automatic name and id", () => {
     expect(patchCalendar(list, 0, { includeBridgeDays: true }, list, ctx)[0].id).toBe("de-by-public-2");
     expect(patchCalendar(list, 0, { excludeHolidays: ["x"] }, list, ctx)[0].id).toBe("de-by-public-2");
     expect(setCalendarName(list, 0, "Heinz")[0].id).toBe("de-by-public-2");
+    expect(setCalendarName(list, 0, "")[0]).toMatchObject({ name: "", id: "de-by-public-2" });
   });
 
   it("an edit undone gives the saved id back and moves nothing", () => {

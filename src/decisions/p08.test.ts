@@ -123,6 +123,31 @@ function builtFolder(state: string, region: string, types: string[]): string {
   return standardIdOf({ ...area, systemCountry: "", state, region, types }, library);
 }
 
+/** How a calendar's name may spell its country, state and region. */
+const SPELLINGS: [part: string, spelling: RegExp][] = [
+  ["country", /Deutschland|Germany|\bDE\b/i],
+  ["state", /Bayern|Bavaria|\bBY\b/i],
+  ["region", /(Stadt )?Augsburg|\bA\b/i],
+];
+
+/**
+ * What a calendar's name is made of. Spelling and separators are open.
+ *
+ * @param name the name of the calendar's folder
+ * @returns which of country, state and region it holds, and the letters and digits beside them
+ */
+function madeOf(name: unknown): { parts: string[]; rest: string } {
+  let rest = String(name);
+  const parts: string[] = [];
+  for (const [part, spelling] of SPELLINGS) {
+    if (spelling.test(rest)) {
+      parts.push(part);
+      rest = rest.replace(spelling, " ");
+    }
+  }
+  return { parts, rest: rest.replace(/[^\p{L}\p{N}]/gu, "") };
+}
+
 const BAVARIA = { country: "DE", state: "BY", region: "", typePublic: true };
 const AUGSBURG = { country: "DE", state: "BY", region: "A", typePublic: true };
 
@@ -185,7 +210,7 @@ describe("P-08 the name of a calendar", () => {
     const renamed = await start({ calendars: [{ ...calendar, name: "Opa Kurt" }] }, first);
     expect(folders(renamed)).toEqual({ "de-by-public": "Opa Kurt" });
     const emptied = await start({ calendars: [{ ...calendar, name: "" }] }, renamed);
-    expect(folders(emptied)).toEqual({ "de-by-public": "Deutschland · Bayern" });
+    expect(madeOf(folders(emptied)["de-by-public"])).toEqual({ parts: ["country", "state"], rest: "" });
   });
 
   it("P-08: left empty it is made of country, state and region, nothing else", async () => {
@@ -194,9 +219,8 @@ describe("P-08 the name of a calendar", () => {
       { ...BAVARIA, ...settings, uid: "a1", id: "cal-a", name: "", nameAuto: true },
       { ...AUGSBURG, ...settings, uid: "b1", id: "cal-b", name: "", nameAuto: false },
     ];
-    expect(folders(await start({ calendars }))).toEqual({
-      "cal-a": "Deutschland · Bayern",
-      "cal-b": "Deutschland · Bayern · Stadt Augsburg",
-    });
+    const names = folders(await start({ calendars }));
+    expect(madeOf(names["cal-a"])).toEqual({ parts: ["country", "state"], rest: "" });
+    expect(madeOf(names["cal-b"])).toEqual({ parts: ["country", "state", "region"], rest: "" });
   });
 });

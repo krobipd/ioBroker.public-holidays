@@ -144,5 +144,6 @@ describe("the standard name — the location only", () => {
     expect(name("NZ", "CAN", "Timaru")).toMatch(/^Neuseeland · Canterbury · \S/);
     expect(name("CK", "Aitutaki", "")).toMatch(/^Cookinseln · \S/);
     expect(name("DE", "by", "")).toBe("Deutschland · Bayern");
+    expect(name("DE", "BY", "A")).toBe("Deutschland · Bayern · Stadt Augsburg");
   });
 });

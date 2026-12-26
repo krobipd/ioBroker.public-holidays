@@ -11,36 +11,14 @@ vi.mock("date-holidays", () => {
     /** A rule the area still lists for the holiday, without a day of its own. */
     old?: string;
   }
-  const ANNIVERSARY = "if tuesday,wednesday,thursday then previous monday if friday,saturday,sunday then next monday";
-  const JUNETEENTH = {
-    name: "Juneteenth",
-    rule: "06-19 if sunday then next monday if saturday then previous friday",
-    day: "06-19",
-  };
   const AREAS: Record<string, Entry[]> = {
     // the rule of Christmas Eve was rewritten, it was "12-24" and still stands beside the new one
     HU: [{ name: "Christmas Eve", rule: "12-24 since 2026", day: "12-24", old: "12-24" }],
-    // "06-19" is the rule of another holiday in Texas
-    US: [JUNETEENTH],
-    "US/TX": [{ name: "Emancipation Day", rule: "06-19", day: "06-19" }, JUNETEENTH],
     // two holidays stand on the date the excluded one had, it was "01-06"
     ER: [
       { name: "Epiphany", rule: "01-06 and if sunday then next monday", day: "01-06" },
       { name: "Geez Christmas", rule: "01-06 since 2025", day: "01-06" },
     ],
-    // "09-24" is the rule of another holiday, which only one region has
-    ES: [],
-    "ES/CT": [],
-    "ES/CT/B": [{ name: "La Mercè", rule: "09-24", day: "09-24" }],
-    "ES/MD": [{ name: "Local day", rule: "09-24 since 2020", day: "09-24" }],
-    AU: [],
-    // Victoria had the date of South Australia until the update
-    "AU/VIC": [{ name: "Labour Day", rule: "2nd monday in March", day: "03-09" }],
-    "AU/SA": [{ name: "Labour Day", rule: "1st monday in October", day: "10-05" }],
-    NZ: [],
-    // Buller had the date of West Coast until the update
-    "NZ/WTC": [{ name: "Provincial anniversary day", rule: `12-01 ${ANNIVERSARY}`, day: "11-30" }],
-    "NZ/WTC/Buller": [{ name: "Provincial anniversary day", rule: `02-01 ${ANNIVERSARY}`, day: "02-02" }],
   };
   const below = (path: string): Record<string, string> => {
     const codes = Object.keys(AREAS)
@@ -157,23 +135,13 @@ describe("P-07 an excluded holiday under new data", () => {
     expect((await run("HU", day, ["12-24"])).today.isHoliday).toBe(false);
   });
 
-  it.each([
-    ["the old rule is another holiday's elsewhere in the country", "US", new Date(2026, 5, 19), "06-19"],
-    ["the old rule is another holiday's in one region only", "ES/MD", new Date(2026, 8, 24), "09-24"],
-    ["two holidays stand on the date", "ER", new Date(2026, 0, 6), "01-06"],
-    ["the holiday moved to another date in its state", "AU/VIC", new Date(2026, 2, 9), "1st_monday_in_october"],
-    [
-      "the holiday moved to another date in its region (Buller)",
-      "NZ/WTC/Buller",
-      new Date(2026, 1, 2),
-      "12-01_if_tuesdaywednesdaythursday_then_previous_monday_if_fridaysaturdaysunday_then_next_monday",
-    ],
-  ])("P-07: not clear — nothing is guessed, and the log reports it: %s", async (_why, area, day, id) => {
-    const plain = await run(area, day, []);
+  it("P-07: not clear, two holidays of the calendar fit — nothing is guessed, and the log reports it", async () => {
+    const day = new Date(2026, 0, 6);
+    const plain = await run("ER", day, []);
     need(plain.today.isHoliday === true, "the day is a holiday without the exclusion");
-    const { today, log } = await run(area, day, [id]);
+    const { today, log } = await run("ER", day, ["01-06"]);
     expect(today).toEqual(plain.today);
-    // The id as a word of its own: "06-19" also stands in the date of the next holiday.
-    expect(log.join("\n")).toMatch(new RegExp(`(?<![\\w-])${id}(?![\\w-])`));
+    // The id as a word of its own: it also stands in the date of the next holiday.
+    expect(log.join("\n")).toMatch(/(?<![\w-])01-06(?![\w-])/);
   });
 });

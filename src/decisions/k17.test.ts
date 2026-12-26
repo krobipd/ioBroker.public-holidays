@@ -61,9 +61,9 @@ import * as mainModule from "../main";
  * One run of the adapter with one calendar.
  *
  * @param area the calendar's country, state and region
- * @returns the log lines a user sees that speak of the calendar library
+ * @returns the log lines a user sees
  */
-async function libraryLines(area: string): Promise<string[]> {
+async function userLines(area: string): Promise<string[]> {
   const [country, state = "", region = ""] = area.split("/");
   const stub = new mainModule.PublicHolidaysAdapter() as unknown as FakeAdapter;
   const calendar = { uid: "a1", id: "cal-a", name: "cal-a", nameAuto: false, country, state, region };
@@ -75,10 +75,19 @@ async function libraryLines(area: string): Promise<string[]> {
   });
   stub.objects.set("system.config", { type: "config", common: { language: "en" }, native: {} });
   await stub.emit("ready");
-  return stub.lines
-    .filter(l => l.level !== "debug" && l.level !== "silly")
-    .map(l => l.message)
-    .filter(message => message.includes("date-holidays"));
+  return stub.lines.filter(l => l.level !== "debug" && l.level !== "silly").map(l => l.message);
+}
+
+/**
+ * A line that says of an area that it cannot be computed; the wording is open.
+ *
+ * @param key the code of the country, state or region
+ * @returns the matcher
+ */
+function saysSo(key: string): unknown {
+  return expect.stringMatching(
+    new RegExp(`(?=.*\\b${key}\\b).*(cannot|can't|could not|unable|not able|not supported|unsupported)`, "i"),
+  );
 }
 
 describe("K17 an area the library cannot compute that a calendar already has", () => {
@@ -87,10 +96,10 @@ describe("K17 an area the library cannot compute that a calendar already has", (
     ["state", "NZ/Westland", "Westland"],
     ["country", "Xy", "Xy"],
   ])("K17: the log says so for a %s", async (_level, area, key) => {
-    expect(await libraryLines(area)).toEqual([expect.stringContaining(key)]);
+    expect(await userLines(area)).toContainEqual(saysSo(key));
   });
 
   it("K17: the log says nothing of the kind for an area the library computes", async () => {
-    expect(await libraryLines("NZ/CAN/CHC")).toEqual([]);
+    expect(await userLines("NZ/CAN/CHC")).not.toContainEqual(saysSo("CHC"));
   });
 });

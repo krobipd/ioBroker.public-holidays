@@ -58,7 +58,11 @@ describe("K10 country detection", () => {
     expect(resolveCountryName("Atlantis", SUPPORTED).reason).toBeTruthy();
   });
 
-  it("K10: the log tells the user which country could not be detected", async () => {
-    expect(await logWith("Atlantis")).toContain("Atlantis");
+  // How the log words a reason is open; a text without one, such as "no country", matches none of them.
+  it.each([
+    ["nobody knows the name", "Atlantis", /unknown|unrecogni[sz]ed|not (known|recogni[sz]ed|found)/i],
+    ["it stands for several countries", "Serbia and Montenegro", /several|multiple|more than one|ambiguous/i],
+  ])("K10: the log names the reason: %s", async (_reason, country, words) => {
+    expect(await logWith(country)).toMatch(words);
   });
 });

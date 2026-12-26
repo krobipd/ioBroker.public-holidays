@@ -163,6 +163,19 @@ describe("substituteBases — which holiday a substitute day stands in for", () 
     expect([...days.values()].some(d => d.id === subId && d.substitute === true)).toBe(true);
   });
 
+  it("two holidays on one date: excluding one of them leaves the other", () => {
+    const list: SourceHoliday[] = [
+      { date: "2027-06-19 00:00:00", name: "Emancipation Day", type: "public", rule: "06-19" },
+      { date: "2027-06-19 00:00:00", name: "Juneteenth", type: "public", rule: "06-19 if sunday then next monday" },
+    ];
+    const left = (exclude: SourceHoliday): (string | undefined)[] =>
+      [...buildDayMap(list, { types: ["public"], excludes: [toHolidayId(exclude.name, exclude.rule)] }).values()].map(
+        d => d.name,
+      );
+    expect(left(list[0])).toEqual(["Juneteenth"]);
+    expect(left(list[1])).toEqual(["Emancipation Day"]);
+  });
+
   it("HK: the moved day of a year where the holiday itself is not emitted still finds its holiday", () => {
     // 2027-12-26 is a Sunday: date-holidays emits only the substitute rule that year.
     const bases = substituteBases(raws([2026, 2027], "HK"));

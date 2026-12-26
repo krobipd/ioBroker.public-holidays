@@ -1,6 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ALL_TYPES, compute, makeConfig } from "../../test/helpers";
-import { createHolidaysInstance, detectScopeIssue, logAvailableHolidays } from "./holiday-engine";
+import { computeHolidays, createHolidaysInstance, detectScopeIssue, logAvailableHolidays } from "./holiday-engine";
 import { isLoadableScopeKey, pickHolidayLanguages, toHolidayId } from "./holiday-shared";
 
 function makeDate(dateStr: string): Date {
@@ -334,6 +334,15 @@ describe("relative days", () => {
   it("leap day and New Year's Eve are no public holidays in DE", () => {
     expect(compute(makeConfig(), ["de"], { referenceDate: makeDate("2028-02-29") }).today.isHoliday).toBe(false);
     expect(compute(makeConfig(), ["de"], { referenceDate: makeDate("2026-12-31") }).today.isHoliday).toBe(false);
+  });
+});
+
+describe("one computation per result", () => {
+  it("asks date-holidays once for each year of the window", () => {
+    const hd = createHolidaysInstance(makeConfig());
+    const asked = vi.spyOn(hd, "getHolidays");
+    computeHolidays(hd, makeConfig(), { referenceDate: makeDate("2026-05-14"), systemLanguage: "de" });
+    expect(asked.mock.calls.map(([year]) => year)).toEqual([2025, 2026, 2027]);
   });
 });
 

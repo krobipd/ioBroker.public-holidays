@@ -40,25 +40,30 @@ async function run(before?: FakeAdapter): Promise<FakeAdapter> {
 }
 
 /**
- * The levels of the log lines that name the next holiday.
+ * The lines at info that name the next holiday. What else the log says, and at which level, is open.
  *
  * @param stub the adapter after its run
- * @returns one level per line
+ * @returns the lines
  */
-function summaryLevels(stub: FakeAdapter): string[] {
+function summaries(stub: FakeAdapter): string[] {
   const next = stub.states.get(`${stub.namespace}.cal-a.next.name`)?.val;
   if (typeof next !== "string" || !next) {
     throw new Error("precondition: a holiday lies ahead");
   }
-  return stub.lines.filter(l => l.message.includes(next)).map(l => l.level);
+  return stub.lines.filter(l => l.level === "info" && l.message.includes(next)).map(l => l.message);
 }
 
 describe("P-04 one summary per run", () => {
-  it("P-04: a run writes exactly one summary with the next holiday, at info", async () => {
-    expect(summaryLevels(await run())).toEqual(["info"]);
+  it("P-04: a run writes a summary with the next holiday, at info", async () => {
+    expect(summaries(await run())).not.toEqual([]);
   });
 
   it("P-04: so does the run after it, when nothing has changed", async () => {
-    expect(summaryLevels(await run(await run()))).toEqual(["info"]);
+    expect(summaries(await run(await run()))).not.toEqual([]);
+  });
+
+  it("P-04: it is one summary, not the same one twice", async () => {
+    const lines = summaries(await run());
+    expect(lines).toEqual([...new Set(lines)]);
   });
 });

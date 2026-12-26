@@ -28,8 +28,8 @@ window.matchMedia = () => ({
 I18n.setLanguage("en");
 I18n.extendTranslations(en, "en");
 
-/** The folder name the calendar has when the card opens — one no rule would build, so a rebuilt one always differs. */
-const FOLDER = "mine";
+/** The folder name the calendar has when the card opens — the one the adapter builds for Bavaria's public holidays. */
+const FOLDER = "de-by-public";
 
 /**
  * The settings with one calendar at this location.
@@ -233,24 +233,24 @@ describe("P-08 the folder name follows location and holiday types", () => {
   });
 });
 
-describe("P-08 nothing else changes the folder name", () => {
-  it("P-08: the calendar's name is the user's to choose and leaves it alone", async () => {
+describe("P-08 the folder name is built from location and holiday types, not from the other settings", () => {
+  it("P-08: the calendar's name is the user's to choose, the folder name is still the built one", async () => {
     const cal = await after(BAVARIA, el => type(field(el, en.ph_cal_name), "Oma Erna"));
     expect(cal).toMatchObject({ name: "Oma Erna", id: FOLDER });
   });
 
-  it("P-08: the user can empty the name", async () => {
+  it("P-08: the user can empty the name, the folder name is still the built one", async () => {
     const cal = await after(BAVARIA, el => type(field(el, en.ph_cal_name), ""));
     expect(cal).toMatchObject({ name: "", id: FOLDER });
   });
 
-  it("P-08: bridge days leave it alone", async () => {
+  it("P-08: with bridge days it is still the built one", async () => {
     const cal = await after(BAVARIA, el => toggle(field(el, en.ph_hc_bridge_label)));
     need(cal.includeBridgeDays === true, "bridge days are switched on");
     expect(cal.id).toBe(FOLDER);
   });
 
-  it("P-08: an excluded holiday leaves it alone", async () => {
+  it("P-08: with an excluded holiday it is still the built one", async () => {
     const cal = await after(BAVARIA, el => pickNext(field(el, en.ph_excludeLabel)));
     need((cal.excludeHolidays as string[]).length === 1, "a holiday is excluded");
     expect(cal.id).toBe(FOLDER);
