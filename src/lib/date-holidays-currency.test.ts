@@ -66,6 +66,12 @@ describe("date-holidays currency", () => {
     expect(major("node_modules/date-holidays/package.json")).toBeLessThanOrEqual(major("package.json"));
   });
 
+  it("the list of releases names the Node.js version the shipped one declares", () => {
+    const { packages } = json("package-lock.json") as { packages: Record<string, { engines?: { node?: string } }> };
+    const releases = json("date-holidays-releases.json") as Record<string, string>;
+    expect(releases[installed ?? ""]).toBe(packages["node_modules/date-holidays"].engines?.node ?? "");
+  });
+
   it("the adapter needs nothing at runtime but the platform and the library", () => {
     const { dependencies } = json("package.json") as { dependencies: Record<string, string> };
     expect(Object.keys(dependencies).sort()).toEqual(["@iobroker/adapter-core", "date-holidays"]);

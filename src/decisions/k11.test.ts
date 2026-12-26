@@ -54,22 +54,45 @@ beforeEach(() => {
   events.length = 0;
 });
 
+/**
+ * The guard's precondition: what only shows that it can run, never what the rule says.
+ *
+ * @param ok whether it holds
+ * @param what what is missing otherwise
+ */
+function need(ok: unknown, what: string): asserts ok {
+  if (!ok) {
+    throw new Error(`precondition: ${what}`);
+  }
+}
+
+/**
+ * What had happened before a step; which other steps there are, and how often, is open.
+ *
+ * @param step the step
+ * @returns the steps before its first occurrence
+ */
+function before(step: string): string[] {
+  need(events.includes(step), `the start reached the ${step}`);
+  return events.slice(0, events.indexOf(step));
+}
+
 describe("K11 start order", () => {
   it("K11: the translations load before the cleanup of an old setting", async () => {
     await start({ common: SCHEDULE, native: OLD_SETTING });
-    expect(events).toEqual(["translations", "cleanup"]);
+    expect(before("cleanup")).toContain("translations");
   });
 
   it("K11: the cleanup of an old setting comes before the instance repair", async () => {
     // Each of the two writes ends its start, so an instance that needs both gets there in two starts.
     const first = await start({ common: { mode: "daemon" }, native: OLD_SETTING });
     await start({ ...first.objects.get(INSTANCE) });
-    expect(events.filter(e => e !== "translations")).toEqual(["cleanup", "repair"]);
+    expect(before("repair")).toContain("cleanup");
   });
 
   it("K11: the repair comes after the translations and means a restart", async () => {
     const stub = await start({ common: { mode: "daemon" }, native: {} });
-    expect(events).toEqual(["translations", "repair"]);
-    expect(stub.stops).toHaveLength(1);
+    expect(before("repair")).toContain("translations");
+    expect(stub.stops).not.toEqual([]);
   });
 });

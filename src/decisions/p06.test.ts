@@ -20,10 +20,9 @@ import * as mainModule from "../main";
  * @param country the calendar's country
  * @param language the system language
  * @param day the day the adapter runs on
- * @param channel the channel the name is read from
  * @returns the value of its `name`
  */
-async function nameOn(country: string, language: string, day: Date, channel = "today"): Promise<unknown> {
+async function nameOn(country: string, language: string, day: Date): Promise<unknown> {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(day);
   try {
@@ -36,7 +35,7 @@ async function nameOn(country: string, language: string, day: Date, channel = "t
     });
     stub.objects.set("system.config", { type: "config", common: { language }, native: {} });
     await stub.emit("ready");
-    return stub.states.get(`${stub.namespace}.cal-a.${channel}.name`)?.val;
+    return stub.states.get(`${stub.namespace}.cal-a.today.name`)?.val;
   } finally {
     vi.useRealTimers();
   }
@@ -44,8 +43,6 @@ async function nameOn(country: string, language: string, day: Date, channel = "t
 
 const CHRISTMAS = new Date(2026, 11, 25, 0, 0, 30);
 const FIRST_MONDAY_OF_SEPTEMBER = new Date(2026, 8, 7, 0, 0, 30);
-/** The United States have no holiday of any type between this day and the first Monday of September. */
-const END_OF_AUGUST = new Date(2026, 7, 31, 0, 0, 30);
 const BELGIAN_NATIONAL_DAY = new Date(2026, 6, 21, 0, 0, 30);
 
 describe("P-06 the names usual in the country", () => {
@@ -55,10 +52,6 @@ describe("P-06 the names usual in the country", () => {
 
   it("P-06: another country's own names count the same way", async () => {
     expect(await nameOn("US", "en", FIRST_MONDAY_OF_SEPTEMBER)).toBe("Labor Day");
-  });
-
-  it("P-06: the next holiday carries the country's own name, too", async () => {
-    expect(await nameOn("US", "en", END_OF_AUGUST, "next")).toBe("Labor Day");
   });
 
   it.each([

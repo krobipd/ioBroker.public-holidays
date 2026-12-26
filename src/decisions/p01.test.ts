@@ -63,13 +63,9 @@ describe("P-01 the calendar library travels inside the adapter package", () => {
 
   it("P-01: the shipped version is the newest release that runs with the ioBroker standard", () => {
     const list = releases();
+    // ioBroker's own test package names the lowest Node.js version an adapter has to run with.
     const standard = lowestNode(locked("@iobroker/testing"));
     expect(locked("date-holidays").version).toBe(newestRunningOn(Object.keys(list), v => list[v], standard));
-  });
-
-  it("P-01: the shipped version runs with the lowest Node.js version of the ioBroker standard", () => {
-    // ioBroker's own test package names the lowest Node.js version an adapter has to run with.
-    expect(lowestNode(locked("date-holidays"))).toBeLessThanOrEqual(lowestNode(locked("@iobroker/testing")));
   });
 
   it("P-01: of all releases the newest one that runs with that Node.js version is taken", () => {

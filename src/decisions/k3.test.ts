@@ -75,7 +75,8 @@ describe("K3 the adapter publishes the day list of the shared builder", () => {
       ["dayAfterTomorrow", "2026-05-16"],
     ]) {
       const day = days?.get(date);
-      expect([value(`${channel}.isHoliday`), value(`${channel}.name`)], date).toEqual([!!day, day?.name ?? ""]);
+      const published = { isHoliday: value(`${channel}.isHoliday`), name: value(`${channel}.name`) };
+      expect(published, date).toMatchObject(day ? { isHoliday: true, name: day.name } : { isHoliday: false });
     }
     const next = [...(days?.values() ?? [])]
       .filter(d => d.date > "2026-05-14")

@@ -28,7 +28,6 @@ vi.mock("../../../src/lib/holiday-shared.js", async importOriginal => {
 
 import CalendarsConfig from "../CalendarsConfig";
 import en from "../i18n/en.json";
-import { buildPreviewHolidays } from "../scope-options";
 
 type Data = Record<string, unknown>;
 
@@ -105,6 +104,7 @@ async function mount(initial: Data): Promise<{ el: HTMLElement; writes: Data[] }
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   calls.length = 0;
   if (root) {
     const r = root;
@@ -115,26 +115,78 @@ afterEach(() => {
   container = null;
 });
 
+/**
+ * The guard's precondition: what only shows that it can run, never what the rule says.
+ *
+ * @param ok whether it holds
+ * @param what what is missing otherwise
+ */
+function need(ok: unknown, what: string): asserts ok {
+  if (!ok) {
+    throw new Error(`precondition: ${what}`);
+  }
+}
+
+const CALENDAR = { uid: "c1", id: "mine", name: "Mine", nameAuto: false, country: "DE" };
+const SETTINGS = { typePublic: true, typeBank: true, excludeHolidays: ["05-01"], includeBridgeDays: true };
+/** The same settings, as the shared builder is asked for them. */
+const ASKED = { country: "DE", types: ["public", "bank"], excludes: ["05-01"], bridgeDays: true };
+
+interface Day {
+  date: string;
+  name: string;
+}
+
+/**
+ * The days of 2026 the shared builder answered when it was asked for exactly the settings above.
+ *
+ * @returns date and name of each day; none when nobody asked for these settings
+ */
+function builtDays(): Day[] {
+  const keys = Object.keys(ASKED);
+  const call = calls.find(c => JSON.stringify(keys.map(k => c.options[k])) === JSON.stringify(Object.values(ASKED)));
+  return [...(call?.days.values() ?? [])]
+    .filter(d => d.date.startsWith("2026-"))
+    .map(({ date, name }) => ({ date, name }));
+}
+
+/**
+ * Whether an entry of the preview shows a day: its name and its date, however the date is written.
+ *
+ * @param entry the text of the entry
+ * @param day the day
+ * @returns whether it does
+ */
+function shows(entry: string, day: Day): boolean {
+  const date = entry.replace(day.name, "");
+  const numbers = (date.match(/\d+/g) ?? []).map(Number);
+  const month = new Date(`${day.date}T12:00:00`).toLocaleString("en", { month: "short" });
+  return (
+    entry.includes(day.name) &&
+    numbers.includes(Number(day.date.slice(8))) &&
+    (numbers.includes(Number(day.date.slice(5, 7))) || date.includes(month))
+  );
+}
+
 describe("K3 the card previews the day list of the shared builder", () => {
   it("K3: the builder computes with the calendar's settings", async () => {
-    const calendar = { uid: "c1", id: "mine", name: "Mine", nameAuto: false, country: "DE" };
-    const settings = { typePublic: true, typeBank: true, excludeHolidays: ["05-01"], includeBridgeDays: true };
-    await mount({ calendars: [{ ...calendar, ...settings }] });
-    expect(calls.map(c => c.options)).toContainEqual(
-      expect.objectContaining({ country: "DE", types: ["public", "bank"], excludes: ["05-01"], bridgeDays: true }),
-    );
+    await mount({ calendars: [{ ...CALENDAR, ...SETTINGS }] });
+    expect(calls.map(c => c.options)).toContainEqual(expect.objectContaining(ASKED));
   });
 
-  it("K3: every previewed day is the builder's day, and none of the year is missing", () => {
-    const scope = { country: "DE", state: "", region: "", types: ["public", "bank"] };
-    const preview = buildPreviewHolidays(
-      { ...scope, excludeHolidays: ["05-01"], includeBridgeDays: true },
-      { systemLanguage: "en", referenceYear: 2026 },
+  it("K3: the opened card shows exactly the days the builder answers for these settings", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 4, 14, 12));
+    const { el } = await mount({ calendars: [{ ...CALENDAR, ...SETTINGS }] });
+    const list = Array.from(el.querySelectorAll('[role="list"]')).find(
+      l => l.getAttribute("aria-label") === en.ph_hc_preview_title,
     );
-    const built = [...(calls.at(-1)?.days.values() ?? [])]
-      .filter(d => d.date.startsWith("2026-"))
-      .map(({ date, name, type }) => ({ date, name, type }));
-    const byDate = (a: { date: string }, b: { date: string }): number => (a.date < b.date ? -1 : 1);
-    expect([...preview].sort(byDate)).toEqual(built.sort(byDate));
+    need(list, "the card shows its preview");
+    const entries = Array.from(list.querySelectorAll('[role="listitem"]')).map(e => e.textContent ?? "");
+    const built = builtDays();
+    need(built.length + entries.length > 0, "the calendar has holidays in the year shown");
+    expect(built.filter(day => !entries.some(entry => shows(entry, day)))).toEqual([]);
+    expect(entries.filter(entry => !built.some(day => shows(entry, day)))).toEqual([]);
+    expect(entries).toHaveLength(built.length);
   });
 });

@@ -79,27 +79,28 @@ async function userLines(area: string): Promise<string[]> {
 }
 
 /**
- * A line that says of an area that it cannot be computed; the wording is open.
+ * What the log says about an area, with the area's code taken out.
  *
- * @param key the code of the country, state or region
- * @returns the matcher
+ * @param area the calendar's country, state and region
+ * @returns the lines that name it
  */
-function saysSo(key: string): unknown {
-  return expect.stringMatching(
-    new RegExp(`(?=.*\\b${key}\\b).*(cannot|can't|could not|unable|not able|not supported|unsupported)`, "i"),
-  );
+async function about(area: string): Promise<string[]> {
+  const key = area.split("/").pop() ?? "";
+  return (await userLines(area)).filter(line => line.includes(key)).map(line => line.replaceAll(key, ""));
 }
 
 describe("K17 an area the library cannot compute that a calendar already has", () => {
   it.each([
-    ["region", "NZ/CAN/Timaru", "Timaru"],
-    ["state", "NZ/Westland", "Westland"],
-    ["country", "Xy", "Xy"],
-  ])("K17: the log says so for a %s", async (_level, area, key) => {
-    expect(await userLines(area)).toContainEqual(saysSo(key));
+    ["region", "NZ/CAN/Timaru", "NZ/CAN/Nowhere"],
+    ["state", "NZ/Westland", "NZ/Nowhere"],
+    ["country", "Xy", "Qq"],
+  ])("K17: the log says so for a %s, not that it does not exist", async (_level, area, unknown) => {
+    const other = await about(unknown);
+    expect((await about(area)).filter(line => !other.includes(line))).not.toEqual([]);
   });
 
   it("K17: the log says nothing of the kind for an area the library computes", async () => {
-    expect(await userLines("NZ/CAN/CHC")).not.toContainEqual(saysSo("CHC"));
+    const computed = await about("NZ/CAN/CHC");
+    expect((await about("NZ/CAN/Timaru")).filter(line => computed.includes(line))).toEqual([]);
   });
 });

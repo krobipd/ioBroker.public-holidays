@@ -1,6 +1,6 @@
 // K8 — when two holidays fall on one date, the type rank decides, then a real holiday before a substitute day, then the id.
 import { describe, expect, it } from "vitest";
-import { buildDayMap } from "../lib/holiday-shared";
+import { buildDayMap, HOLIDAY_TYPES } from "../lib/holiday-shared";
 
 interface Raw {
   date: string;
@@ -10,7 +10,10 @@ interface Raw {
   substitute?: boolean;
 }
 
-const TYPES = ["public", "bank", "school", "optional", "observance"];
+/** The holiday types in the order of their rank, the highest first. */
+const TYPES = HOLIDAY_TYPES.map(type => type.key);
+/** Every two types, the higher one first. */
+const PAIRS = TYPES.flatMap((higher, i) => TYPES.slice(i + 1).map(lower => [higher, lower]));
 
 /**
  * The holiday published for the shared date — fed in both orders, so the input order cannot decide.
@@ -43,21 +46,24 @@ const SUBSTITUTE_RULE = "substitutes 05-02 if saturday then next tuesday";
 const REAL_RULES = ["05-05", "tuesday after 05-01"];
 
 describe("K8 two holidays on one date", () => {
-  it("K8: the higher type wins", () => {
+  it.each(PAIRS)("K8: the type rank decides, whatever the ids: %s before %s", (higher, lower) => {
     for (const [first, second] of [REAL_RULES, [...REAL_RULES].reverse()]) {
-      const top = day("Public", "public", first);
-      expect(winners(day("Observed", "observance", second), top)).toEqual([top, top]);
-      const bank = day("Bank", "bank", first);
-      expect(winners(bank, day("School", "school", second))).toEqual([bank, bank]);
+      const top = day("Higher", higher, first);
+      expect(winners(day("Lower", lower, second), top)).toEqual([top, top]);
     }
   });
 
-  it("K8: the type decides before real or substitute", () => {
-    const moved = day("Moved", "public", SUBSTITUTE_RULE, true);
-    for (const rule of REAL_RULES) {
-      expect(winners(moved, day("Real", "bank", rule))).toEqual([moved, moved]);
-    }
-  });
+  it.each(PAIRS)(
+    "K8: it decides before real or substitute, whichever is the substitute: %s before %s",
+    (higher, lower) => {
+      for (const rule of REAL_RULES) {
+        const moved = day("Higher", higher, SUBSTITUTE_RULE, true);
+        expect(winners(day("Lower", lower, rule), moved)).toEqual([moved, moved]);
+        const real = day("Higher", higher, rule);
+        expect(winners(day("Lower", lower, SUBSTITUTE_RULE, true), real)).toEqual([real, real]);
+      }
+    },
+  );
 
   it("K8: on the same type, the real holiday wins over a substitute day, whatever their ids", () => {
     for (const rule of REAL_RULES) {

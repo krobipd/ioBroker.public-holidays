@@ -168,23 +168,46 @@ function offered(el: HTMLElement, label: string): string[] {
   return Array.from(document.querySelectorAll('[role="option"]')).map(o => o.textContent ?? "");
 }
 
+/**
+ * The guard's precondition: what only shows that it can run, never what the rule says.
+ *
+ * @param ok whether it holds
+ * @param what what is missing otherwise
+ */
+function need(ok: unknown, what: string): asserts ok {
+  if (!ok) {
+    throw new Error(`precondition: ${what}`);
+  }
+}
+
+/**
+ * Whether a picker entry stands for an area; how the entry is written is open.
+ *
+ * @param entries the entries of the picker
+ * @param code the area's code
+ * @returns whether one of them names it
+ */
+function lists(entries: string[], code: string): boolean {
+  return entries.some(entry => new RegExp(`\\b${code}\\b`).test(entry));
+}
+
 describe("K17 an area the library cannot compute, on the card", () => {
   it("K17: such a country is not offered", async () => {
     const entries = offered(await cardOf("NZ"), en.ph_hc_country_label);
-    expect(entries.join("\n")).toContain("(NZ)");
-    expect(entries.join("\n")).not.toContain("(Xy)");
+    need(lists(entries, "NZ"), "the picker is open and shows the areas of this level");
+    expect(lists(entries, "Xy")).toBe(false);
   });
 
   it("K17: such a state is not offered", async () => {
     const entries = offered(await cardOf("NZ"), en.ph_hc_state_label);
-    expect(entries.join("\n")).toContain("(CAN)");
-    expect(entries.join("\n")).not.toContain("(Westland)");
+    need(lists(entries, "CAN"), "the picker is open and shows the areas of this level");
+    expect(lists(entries, "Westland")).toBe(false);
   });
 
   it("K17: such a region is not offered", async () => {
     const entries = offered(await cardOf("NZ/CAN"), en.ph_hc_region_label);
-    expect(entries.join("\n")).toContain("(CHC)");
-    expect(entries.join("\n")).not.toContain("(Timaru)");
+    need(lists(entries, "CHC"), "the picker is open and shows the areas of this level");
+    expect(lists(entries, "Timaru")).toBe(false);
   });
 
   it.each([

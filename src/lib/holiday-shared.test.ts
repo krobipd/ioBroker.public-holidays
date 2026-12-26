@@ -108,6 +108,17 @@ describe("real collisions resolve to the day that genuinely belongs there", () =
 // ─── the rest of the shared surface ─────────────────────────────────────────
 
 describe("typeRank", () => {
+  it("public before bank before school before optional before observance", () => {
+    expect(["observance", "school", "public", "optional", "bank"].sort((a, b) => typeRank(a) - typeRank(b))).toEqual([
+      "public",
+      "bank",
+      "school",
+      "optional",
+      "observance",
+    ]);
+    expect(beats({ type: "public", substitute: true, id: "z" }, { type: "bank", id: "a" })).toBe(true);
+  });
+
   it("ranks the five known types in manifest order", () => {
     expect(HOLIDAY_TYPES.map(t => typeRank(t.key))).toEqual([0, 1, 2, 3, 4]);
   });

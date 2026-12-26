@@ -9,7 +9,7 @@ import {
   type PreviewScope,
 } from "./scope-options";
 import { computeHolidays, createHolidaysInstance } from "../../src/lib/holiday-engine.js";
-import { pickHolidayLanguages, toDateKey } from "../../src/lib/holiday-shared.js";
+import { buildScopeDays, pickHolidayLanguages, toDateKey } from "../../src/lib/holiday-shared.js";
 import type { AdapterConfig } from "../../src/lib/types.js";
 
 // The card's preview claims to show what the adapter will publish. Until 0.17.0 that held for
@@ -113,6 +113,25 @@ describe("the card's preview is what the runtime publishes, day by day", () => {
       },
     );
   }
+});
+
+describe("preview entries", () => {
+  it("date, name and type of each are those of the shared builder", () => {
+    const over = { types: ["public", "bank"], excludeHolidays: ["05-01"], includeBridgeDays: true };
+    const hd = createHolidaysInstance(makeConfig({ country: "DE" }));
+    hd.setLanguages(pickHolidayLanguages("en", hd.getLanguages()));
+    const { days } = buildScopeDays(hd, 2026, {
+      types: over.types,
+      excludes: over.excludeHolidays,
+      bridgeDays: true,
+      country: "DE",
+      bridgeName: "",
+    });
+    const built = [...days.values()].filter(d => d.date.startsWith("2026-"));
+    expect(preview(over, "en")).toEqual(
+      built.map(({ date, name, type }) => ({ date, name, type })).sort((a, b) => a.date.localeCompare(b.date)),
+    );
+  });
 });
 
 describe("preview window and year boundary (audit K2)", () => {
