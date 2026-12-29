@@ -364,6 +364,12 @@ describe("next holiday", () => {
     expect(compute(makeConfig(), ["de"], { referenceDate: makeDate("2026-01-01") }).next.date).toBe("2026-04-03");
   });
 
+  it("a bridge day is next as well, not passed over for the holiday after it (Ascension Day 2026)", () => {
+    const seenFrom = makeDate("2026-05-14");
+    const { next } = compute(makeConfig({ includeBridgeDays: true }), ["de"], { referenceDate: seenFrom });
+    expect(next).toMatchObject({ isHoliday: true, date: "2026-05-15", daysUntil: 1 });
+  });
+
   it("reaches into the next year from December", () => {
     expect(compute(makeConfig(), ["de"], { referenceDate: makeDate("2026-12-27") }).next).toMatchObject({
       name: "Neujahr",
