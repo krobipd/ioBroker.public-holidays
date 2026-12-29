@@ -1,33 +1,65 @@
 // K3 — the admin card and the adapter compute with the same functions; the preview shows exactly what is published.
-// The card half: the preview is the day list of the shared builder, called with the calendar's settings. The adapter half
-// (src/decisions/k3.test.ts) holds what is published against the same builder with the same settings.
+// The card half: the preview shows the days the shared builder gives for the calendar's settings in the system language,
+// with their dates and names. The adapter half (src/decisions/k3.test.ts) holds what is published against the same measure.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { I18n } from "@iobroker/gui-components";
 
-/** The arguments and the answer of the shared builder, as far as this guard reads them. */
-interface Call {
-  options: Record<string, unknown>;
-  days: Map<string, { date: string; name: string; type: string }>;
+type Options = Record<string, unknown>;
+type Days = Map<string, { date: string; name: string; type: string }>;
+/** A calendar object of the holiday library, as far as this guard uses it. */
+interface Library {
+  getLanguages: () => string[];
+  setLanguages: (languages: string[]) => void;
 }
-type Build = (source: unknown, year: number, options: Call["options"]) => { days: Call["days"] };
+/** The shared module, as far as this guard uses it. */
+interface Shared {
+  buildScopeDays: (source: Library, year: number, options: Options) => { days: Days };
+  pickHolidayLanguages: (systemLanguage: string, available: string[]) => string[];
+  bridgeDayName: (language: string) => string;
+}
 
-/** What the shared builder was asked for and what the card got from it, call by call. */
-const calls = vi.hoisted(() => [] as Call[]);
+/**
+ * The language the holidays are named in, another one than that of the card's own texts (English). Luxembourg's data
+ * carries it, but speaks French when nobody chooses a language.
+ */
+const SYSTEM_LANGUAGE = "de";
+const CALENDAR = { uid: "c1", id: "mine", name: "Mine", nameAuto: false, country: "LU" };
+const SETTINGS = { typePublic: true, typeBank: true, excludeHolidays: ["05-01"], includeBridgeDays: true };
+/** The same settings, as the shared builder is asked for them. */
+const ASKED = { country: "LU", types: ["public", "bank"], excludes: ["05-01"], bridgeDays: true };
+
+/** What the card asked the shared builder for, and the days it gives for the settings below in the system language. */
+const calls = vi.hoisted(() => [] as { options: Options; measure: Days }[]);
+
+/**
+ * An entry may leave out its year. So that it still says which day it shows, every holiday carries its year in its name;
+ * a bridge day keeps its own, and none falls on the same day and month as another one.
+ *
+ * @param days the days the shared builder gives
+ * @returns the same days with these names
+ */
+function withYear(days: Days): Days {
+  return new Map(
+    [...days].map(([date, day]) => [
+      date,
+      day.type === "bridge" ? day : { ...day, name: `${day.name} ${date.slice(0, 4)}` },
+    ]),
+  );
+}
 
 vi.mock("../../../src/lib/holiday-shared.js", async importOriginal => {
-  const shared = await importOriginal<{ buildScopeDays: Build }>();
-  const buildScopeDays: Build = (source, year, options) => {
+  const shared = await importOriginal<Shared>();
+  const buildScopeDays: Shared["buildScopeDays"] = (source, year, options) => {
+    // The measure is computed on a calendar object of its own, the card's stays untouched.
+    const own = new (source.constructor as new (country: string) => Library)(ASKED.country);
+    own.setLanguages(shared.pickHolidayLanguages(SYSTEM_LANGUAGE, own.getLanguages()));
+    const bridgeName = shared.bridgeDayName(SYSTEM_LANGUAGE);
+    const measure = shared.buildScopeDays(own, year, { ...ASKED, bridgeName }).days;
+    calls.push({ options, measure: withYear(measure) });
     const result = shared.buildScopeDays(source, year, options);
-    // An entry may leave out its year. So that it still says which day it shows, every holiday carries its year in its
-    // name; a bridge day is named by the card, and none falls on the same day and month as another one.
-    const days: Call["days"] = new Map();
-    for (const [date, day] of result.days) {
-      days.set(date, day.type === "bridge" ? day : { ...day, name: `${day.name} ${date.slice(0, 4)}` });
-    }
-    calls.push({ options, days });
-    return { ...result, days };
+    return { ...result, days: withYear(result.days) };
   };
   return { ...shared, buildScopeDays };
 });
@@ -65,7 +97,7 @@ class Parent extends React.Component<{ initial: Data; onWrite: (data: Data) => v
         isFloatComma: true,
         dateFormat: "",
         forceUpdate: () => {},
-        systemConfig: { country: "Germany", language: "en" },
+        systemConfig: { country: "Luxembourg", language: SYSTEM_LANGUAGE },
         theme: {},
         _themeName: "light",
         onCommandRunning: () => {},
@@ -133,26 +165,22 @@ function need(ok: unknown, what: string): asserts ok {
   }
 }
 
-const CALENDAR = { uid: "c1", id: "mine", name: "Mine", nameAuto: false, country: "DE" };
-const SETTINGS = { typePublic: true, typeBank: true, excludeHolidays: ["05-01"], includeBridgeDays: true };
-/** The same settings, as the shared builder is asked for them. */
-const ASKED = { country: "DE", types: ["public", "bank"], excludes: ["05-01"], bridgeDays: true };
-
 interface Day {
   date: string;
   name: string;
 }
 
 /**
- * The days the shared builder answered when it was asked for exactly the settings above, whatever year it was asked for.
+ * The days the shared builder gives for the settings above in the system language, whatever year it was asked for.
  *
- * @returns date and name of each day, in date order; none when nobody asked for these settings
+ * @returns date and name of each day, in date order; none when nobody asked the builder
  */
 function builtDays(): Day[] {
-  const keys = Object.keys(ASKED);
-  const days = calls
-    .filter(c => JSON.stringify(keys.map(k => c.options[k])) === JSON.stringify(Object.values(ASKED)))
-    .flatMap(c => [...c.days.values()]);
+  const days = calls.flatMap(c => [...c.measure.values()]);
+  need(
+    days.every(day => day.name),
+    "every day of the measure has a name",
+  );
   return [...new Map(days.map(({ date, name }) => [date, { date, name }])).values()].sort((a, b) =>
     a.date.localeCompare(b.date),
   );
@@ -180,7 +208,7 @@ function shows(entry: string, day: Day): boolean {
 
 /**
  * The days on which the card is opened, each with the days from yesterday to the day after tomorrow: Ascension Day 2026,
- * a Thursday with its bridge day after it, and New Year's Eve, a bank holiday whose next holiday is in another year.
+ * a Thursday with its bridge day after it, and New Year's Eve, whose next holiday is in another year.
  */
 const AROUND = {
   "2026-05-14": ["2026-05-13", "2026-05-14", "2026-05-15", "2026-05-16"],
@@ -205,7 +233,7 @@ function publishedDays(days: Day[], today: Today): Day[] {
  * Opens the card on a day.
  *
  * @param today the day
- * @returns the days the shared builder answered for the settings, in date order, and the preview's entries as they stand
+ * @returns the days the shared builder gives for the settings, in date order, and the preview's entries as they stand
  *   there, each with the one of these days it shows
  */
 async function preview(today: Today): Promise<{ built: Day[]; entries: { text: string; day?: Day }[] }> {
@@ -235,7 +263,7 @@ describe("K3 the card previews the day list of the shared builder", () => {
   });
 
   it.each(TODAYS)(
-    "K3: every entry of the preview is a day the builder answers for these settings (%s)",
+    "K3: every entry of the preview shows date and name of a day the builder gives for these settings (%s)",
     async today => {
       const { entries } = await preview(today);
       expect(entries.filter(entry => !entry.day)).toEqual([]);
