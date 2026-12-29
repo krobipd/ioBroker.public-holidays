@@ -64,7 +64,7 @@ import type { Calendar, ComputedHolidays } from "./lib/types";
 const MIGRATIONS: NativeKeyMigration[] = [{ drop: "excludePublic" }, { drop: "holidays" }];
 
 /** The adapter: one holiday run per start, then it stops (schedule mode). */
-export class PublicHolidaysAdapter extends utils.Adapter {
+class PublicHolidaysAdapter extends utils.Adapter {
   /** Set once the instance is stopping (onUnload began): a stop during the start is no start failure. */
   private stopping = false;
   /** The run, from `ready` on: a stop that comes meanwhile reports done only after its last write. */
@@ -406,7 +406,14 @@ export class PublicHolidaysAdapter extends utils.Adapter {
 }
 
 if (require.main !== module) {
-  module.exports = (options: Partial<utils.AdapterOptions> | undefined) => new PublicHolidaysAdapter(options);
+  // Compact mode calls the factory; the class rides on it for the tests, typed in test/main-class.d.ts (an `export`
+  // keyword next to `module.exports` makes esbuild warn commonjs-variable-in-esm)
+  module.exports = Object.assign(
+    (options: Partial<utils.AdapterOptions> | undefined) => new PublicHolidaysAdapter(options),
+    {
+      PublicHolidaysAdapter,
+    },
+  );
 } else {
   new PublicHolidaysAdapter();
 }

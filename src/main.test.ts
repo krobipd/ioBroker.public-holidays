@@ -417,7 +417,11 @@ describe("onReady — lifecycle", () => {
     const order: string[] = [];
     vi.mocked(I18n.init).mockImplementationOnce(() => {
       order.push("i18n");
-      return Promise.resolve();
+      return Promise.resolve({
+        translate: I18n.translate,
+        t: I18n.translate,
+        getTranslatedObject: I18n.getTranslatedObject,
+      });
     });
     const { internal, stub } = setup({ country: "DE" });
     stub.objects.set("system.adapter.public-holidays.0", {
