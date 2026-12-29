@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import {
   addBridgeDays,
   buildDayMap,
-  buildScopeDays,
   currentExcludes,
   excludeKey,
   expandHolidayDays,
@@ -14,6 +13,7 @@ import {
   isFullDay,
   otherAreaRuleIds,
   pickHolidayLanguages,
+  scopeHolidays,
   type SourceHoliday,
   substituteBases,
   toHolidayId,
@@ -326,13 +326,7 @@ describe("the country's own holiday names", () => {
     const publicDays = (country: string, state: string, languages: string[]): string[] => {
       const hd = new Holidays(country, state);
       hd.setLanguages(languages);
-      const { days } = buildScopeDays(hd, 2027, {
-        types: ["public"],
-        excludes: [],
-        bridgeDays: false,
-        country,
-        bridgeName: "",
-      });
+      const days = buildDayMap(scopeHolidays(hd, 2027).raws, { types: ["public"], excludes: [] });
       return [...days.values()].map(d => `${d.date} ${d.id}`);
     };
     for (const [country, own, plain] of [

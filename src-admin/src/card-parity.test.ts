@@ -9,7 +9,7 @@ import {
   type PreviewScope,
 } from "./scope-options";
 import { computeHolidays, createHolidaysInstance } from "../../src/lib/holiday-engine.js";
-import { buildScopeDays, pickHolidayLanguages, toDateKey } from "../../src/lib/holiday-shared.js";
+import { buildScopeDays, toDateKey } from "../../src/lib/holiday-shared.js";
 import type { AdapterConfig } from "../../src/lib/types.js";
 
 // The card's preview claims to show what the adapter will publish. Until 0.17.0 that held for
@@ -69,8 +69,6 @@ const excludes = (
  */
 function runtimeYear(cfg: AdapterConfig, systemLanguage: string, year: number): Map<string, string> {
   const hd = createHolidaysInstance(cfg);
-  const languages = pickHolidayLanguages(systemLanguage, hd.getLanguages());
-  hd.setLanguages(languages);
   const out = new Map<string, string>();
   for (let d = new Date(year, 0, 1, 0, 0, 30); d.getFullYear() === year; d.setDate(d.getDate() + 1)) {
     const today = computeHolidays(hd, cfg, { referenceDate: new Date(d), systemLanguage }).today;
@@ -106,9 +104,7 @@ describe("the card's preview is what the runtime publishes, day by day", () => {
         const runtime = runtimeYear(cfg, lang, year);
         expect(card.map(p => p.date)).toEqual([...runtime.keys()].sort());
         for (const p of card) {
-          if (p.type !== "bridge") {
-            expect(p.name, p.date).toBe(runtime.get(p.date));
-          }
+          expect(p.name, p.date).toBe(runtime.get(p.date));
         }
       },
     );
@@ -124,7 +120,6 @@ describe("around New Year the preview carries every day the runtime publishes", 
   ])("%s, 25 December %i to 8 January", { timeout: 30000 }, (country, lastYear) => {
     const cfg = makeConfig({ country, holidayTypes: ["public", "bank"], includeBridgeDays: true });
     const hd = createHolidaysInstance(cfg);
-    hd.setLanguages(pickHolidayLanguages("en", hd.getLanguages()));
     const years = new Map([lastYear, lastYear + 1].map(y => [y, [...runtimeYear(cfg, "en", y).keys()]]));
     for (let k = 0; k < 15; k++) {
       const now = new Date(lastYear, 11, 25 + k, 0, 0, 30);
@@ -149,13 +144,12 @@ describe("preview entries", () => {
   it("date, name and type of each are those of the shared builder", () => {
     const over = { types: ["public", "bank"], excludeHolidays: ["05-01"], includeBridgeDays: true };
     const hd = createHolidaysInstance(makeConfig({ country: "DE" }));
-    hd.setLanguages(pickHolidayLanguages("en", hd.getLanguages()));
     const { days } = buildScopeDays(hd, 2026, {
       types: over.types,
       excludes: over.excludeHolidays,
       bridgeDays: true,
       country: "DE",
-      bridgeName: "",
+      systemLanguage: "en",
     });
     const built = [...days.values()].filter(d => d.date.startsWith("2026-"));
     expect(preview(over, "en")).toEqual(

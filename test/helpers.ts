@@ -51,30 +51,23 @@ export function makeConfig(over: Partial<AdapterConfig> = {}): AdapterConfig {
 }
 
 /**
- * The runtime's result for a config, the way onReady builds it: one instance of the scope with the
- * given holiday languages, the bridge day named in `systemLanguage` (default: the first language).
+ * The runtime's result for a config, the way onReady builds it: one instance of the scope, the names
+ * in the system language.
  *
  * @param config the resolved config
- * @param languages the holiday languages
- * @param options the reference date, an instance to use instead, the system language
+ * @param systemLanguage the ioBroker system language
+ * @param options the reference date, an instance to use instead
  * @param options.referenceDate the day the result is for
  * @param options.instance a prepared date-holidays instance (a fake, or one reused across calls)
- * @param options.systemLanguage the ioBroker system language
  * @returns the result
  */
 export function compute(
   config: AdapterConfig,
-  languages: string[] = ["en"],
-  options: { referenceDate?: Date; instance?: Holidays; systemLanguage?: string } = {},
+  systemLanguage = "en",
+  options: { referenceDate?: Date; instance?: Holidays } = {},
 ): ComputedHolidays {
   const hd = options.instance ?? createHolidaysInstance(config);
-  if (!options.instance) {
-    hd.setLanguages(languages);
-  }
-  return computeHolidays(hd, config, {
-    referenceDate: options.referenceDate,
-    systemLanguage: options.systemLanguage ?? languages[0] ?? "en",
-  });
+  return computeHolidays(hd, config, { referenceDate: options.referenceDate, systemLanguage });
 }
 
 /** A holiday as a fake date-holidays instance hands it over. */

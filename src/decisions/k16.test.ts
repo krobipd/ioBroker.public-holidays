@@ -94,6 +94,8 @@ describe("K16 the server clock decides the day", () => {
   it("K16: half an hour after local midnight it is the new local day, not the UTC one", async () => {
     const result = await inZone(() => {
       const source = {
+        getLanguages: () => ["en"],
+        setLanguages: () => {},
         getHolidays: (y: number) =>
           y === 2026 ? [{ date: "2026-10-03 00:00:00", name: "Holiday", type: "public", rule: "10-03" }] : [],
       };

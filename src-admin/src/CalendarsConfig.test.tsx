@@ -22,6 +22,8 @@ import CalendarsConfig from "./CalendarsConfig";
 import TreeChanges from "./TreeChanges";
 import { getCountryOptions, getStateOptions } from "./scope-options";
 import en from "./i18n/en.json";
+import Holidays from "date-holidays";
+import { buildScopeDays, enabledTypeKeys, formatDayMonth } from "../../src/lib/holiday-shared.js";
 
 type Data = Record<string, unknown>;
 
@@ -787,6 +789,61 @@ describe("the calendar card shows what the runtime will publish (0.18.0)", () =>
     const year = ["01.01.", "26.03.", "29.03.", "01.05.", "06.05.", "17.05.", "03.10."];
     expect(dates).toEqual(["31.12.2026", ...year, "24.12.", "25.12.", "26.12.", "31.12."]);
     expect(line).toBe("11 holidays detected for 2027");
+  });
+
+  /**
+   * Switches one of the card's checkboxes.
+   *
+   * @param el the mounted card
+   * @param label the start of its label
+   */
+  function clickBox(el: HTMLElement, label: string): void {
+    const boxes = Array.from(el.querySelectorAll("input[type=checkbox]"));
+    click(boxes.find(c => c.closest("label")?.textContent?.startsWith(label))!);
+  }
+
+  // Every other test opens the card afresh; here the preview has to follow while it is open. Each case starts where the
+  // change touches one value alone: a new country clears the state, a new state the region.
+  it.each<[string, Data, (el: HTMLElement) => void]>([
+    ["the country", { state: "", region: "" }, el => pickNextOption(picker(el, en.ph_hc_country_label)!)],
+    ["the state", { state: "BY", region: "" }, el => pickNextOption(picker(el, en.ph_hc_state_label)!)],
+    ["the region", { state: "BY", region: "A" }, el => pickNextOption(picker(el, en.ph_hc_region_label)!)],
+    ["a holiday type", { state: "BY", region: "A" }, el => clickBox(el, en.ph_hc_type_observance)],
+    ["the bridge days", { state: "BY", region: "A" }, el => clickBox(el, en.ph_hc_bridge_label)],
+    ["the exclude list", { state: "BY", region: "A" }, el => pickNextOption(picker(el, en.ph_excludeLabel)!)],
+  ])("%s changed in the open card: the preview follows", async (_what, area, change) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-05-14T12:00:00"));
+    try {
+      const settings = { country: "DE", ...area, typePublic: true, excludeHolidays: [] };
+      const system = { country: "Germany", language: "de", dateFormat: "DD.MM.YYYY" };
+      const { container: el, parent } = await mount(native(calendar(settings)), system);
+      const shown = (): (string | null)[] =>
+        Array.from(el.querySelectorAll(`[aria-label="${en.ph_hc_preview_title}"] [role="listitem"]`)).map(
+          e => e.textContent,
+        );
+      const before = shown();
+      change(el);
+      await settle(100);
+
+      const { country, state, region, excludeHolidays, includeBridgeDays, ...flags } = calendarsOf(
+        parent.state.data,
+      )[0] as Record<string, string> & { excludeHolidays: string[] };
+      const { days } = buildScopeDays(new Holidays(country, state, region), 2026, {
+        types: enabledTypeKeys(flag => flags[flag]),
+        excludes: excludeHolidays,
+        bridgeDays: !!includeBridgeDays,
+        country,
+        systemLanguage: "de",
+      });
+      const built = [...days.values()]
+        .filter(d => d.date.startsWith("2026"))
+        .sort((a, b) => (a.date < b.date ? -1 : 1));
+      expect(shown()).toEqual(built.map(d => `${formatDayMonth(d.date, "DD.MM.YYYY")} ${d.name}`));
+      expect(shown()).not.toEqual(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("editing the exclude list keeps orphans and excludes of switched-off types (audit M31)", async () => {

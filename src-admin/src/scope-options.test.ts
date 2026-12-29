@@ -184,7 +184,7 @@ describe("buildPreviewHolidays", () => {
       { date: "2026-01-01", name: "New Year", type: "public" },
       { date: "2026-01-02", name: "New Year", type: "public" },
       { date: "2026-05-14", name: "Ascension Day", type: "public" },
-      { date: "2026-05-15", name: "", type: "bridge" },
+      { date: "2026-05-15", name: "Bridge day", type: "bridge" },
     ]);
   });
 });

@@ -78,14 +78,14 @@ describe("beats — which holiday survives a shared date", () => {
 // order date-holidays happened to emit them in, and both landed on the substitute.
 describe("real collisions resolve to the day that genuinely belongs there", () => {
   it("AL 2027-11-29: Liberation Day beats the moved Independence Day", () => {
-    const computed = compute(makeConfig({ country: "AL" }), ["en"], {
+    const computed = compute(makeConfig({ country: "AL" }), "en", {
       referenceDate: new Date("2027-11-28T12:00:00"),
     });
     expect(computed.tomorrow.name).toBe("Liberation Day");
   });
 
   it("TW 2027-04-05: Tomb Sweeping Day beats the moved Children's Day", () => {
-    const computed = compute(makeConfig({ country: "TW" }), ["en"], {
+    const computed = compute(makeConfig({ country: "TW" }), "en", {
       referenceDate: new Date("2027-04-05T12:00:00"),
     });
     expect(computed.today.name).toBe("Tomb Sweeping Day");
@@ -245,27 +245,34 @@ describe("sameCode and isLoadableScopeKey", () => {
 });
 
 describe("buildScopeDays — the window both sides build the days over", () => {
+  const inEnglish = { getLanguages: () => ["en"], setLanguages: () => undefined };
+
   it("reads the year before, the year and the year after", () => {
     const years: number[] = [];
-    buildScopeDays(
-      {
-        getHolidays: y => {
-          years.push(y);
-          return [];
-        },
-      },
-      2026,
-      { types: ["public"], excludes: [], bridgeDays: false, country: "DE", bridgeName: "" },
-    );
+    const source = { ...inEnglish, getHolidays: (y: number) => (years.push(y), []) };
+    buildScopeDays(source, 2026, {
+      types: ["public"],
+      excludes: [],
+      bridgeDays: false,
+      country: "DE",
+      systemLanguage: "en",
+    });
     expect(years).toEqual([2025, 2026, 2027]);
   });
 
-  it("adds bridge days only when switched on, named as given", () => {
+  it("adds bridge days only when switched on, named in the system language", () => {
     const thursday = { date: "2026-05-14 00:00:00", name: "Ascension", type: "public", rule: "easter 39" };
-    const source = { getHolidays: (y: number) => (y === 2026 ? [thursday] : []) };
-    const opts = { types: ["public"], excludes: [], country: "DE", bridgeName: "Brückentag" };
+    const source = { ...inEnglish, getHolidays: (y: number) => (y === 2026 ? [thursday] : []) };
+    const opts = { types: ["public"], excludes: [], country: "DE", systemLanguage: "de" };
     expect(buildScopeDays(source, 2026, { ...opts, bridgeDays: false }).days.has("2026-05-15")).toBe(false);
     expect(buildScopeDays(source, 2026, { ...opts, bridgeDays: true }).days.get("2026-05-15")?.name).toBe("Brückentag");
+  });
+
+  it("the names come in the system language, whatever the source spoke before (AT)", () => {
+    const hd = new Holidays("AT");
+    hd.setLanguages(["en"]);
+    const opts = { types: ["public"], excludes: [], bridgeDays: false, country: "AT", systemLanguage: "de" };
+    expect(buildScopeDays(hd, 2026, opts).days.get("2026-12-25")?.name).toBe("Christtag");
   });
 });
 

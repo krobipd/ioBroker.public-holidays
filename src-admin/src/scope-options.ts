@@ -12,7 +12,6 @@ import {
   countryNamer,
   isLoadableScopeKey,
   otherAreaRuleIds,
-  pickHolidayLanguages,
   publishedDays,
 } from "../../src/lib/holiday-shared.js";
 import { type MakeScopedHolidays, makeScopedHolidays, type ScopeSelection } from "./scoped-holidays";
@@ -145,8 +144,7 @@ export interface PreviewHoliday {
  * the year boundary (31 December before a Friday New Year) is decided the same way on both sides.
  * Around New Year a day of a neighbouring year is among them when the runtime publishes it TODAY
  * (holiday-shared publishedDays: 1 January as the next holiday, 31 December as yesterday), and no
- * other one. Names come in the language the runtime publishes, the system language (holiday-shared
- * pickHolidayLanguages).
+ * other one. Names come in the system language, set by the shared function for both sides.
  *
  * @param scope the scope, the enabled types, the excludes and the bridge-day switch
  * @param options the system language, today and the scope constructor
@@ -171,16 +169,14 @@ export function buildPreviewHolidays(
   } catch {
     return [];
   }
-  hd.setLanguages(pickHolidayLanguages(options.systemLanguage, hd.getLanguages()));
 
   const year = options.today.slice(0, 4);
-  // The localized "bridge day" name is filled in by the card; the preview only needs the date.
   const { days } = buildScopeDays(hd, Number(year), {
     types: scope.types,
     excludes: scope.excludeHolidays,
     bridgeDays: scope.includeBridgeDays,
     country: scope.country,
-    bridgeName: "",
+    systemLanguage: options.systemLanguage,
     otherAreaRules: () => otherAreaRuleIds(hd, scope.country, make),
   });
   const publishedToday = Object.values(publishedDays(days, options.today));

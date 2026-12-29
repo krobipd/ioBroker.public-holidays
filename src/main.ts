@@ -340,7 +340,6 @@ export class PublicHolidaysAdapter extends utils.Adapter {
     // getLanguages() is country-scoped, so the full-scope instance answers it (audit finding L4).
     const hd = createHolidaysInstance(config);
     const languages = pickHolidayLanguages(sysConfig.language, hd.getLanguages());
-    hd.setLanguages(languages);
     this.log.debug(
       forCalendar(id, `System language: ${oneLine(sysConfig.language)}, holiday languages: [${languages.join(", ")}]`),
     );
@@ -361,7 +360,8 @@ export class PublicHolidaysAdapter extends utils.Adapter {
     }
 
     // Guarded, not unconditional: the listing computes an extra year and builds a line naming
-    // every holiday, which is pure waste while nobody reads debug output (audit finding F12).
+    // every holiday, which is pure waste while nobody reads debug output (audit finding F12). After the
+    // computation: only then does the instance speak the system language.
     if (this.log.level === "debug" || this.log.level === "silly") {
       logAvailableHolidays(hd, config, msg => this.log.debug(forCalendar(id, msg)));
     }

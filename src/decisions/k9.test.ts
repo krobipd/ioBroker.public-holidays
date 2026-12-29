@@ -4,6 +4,8 @@ import { parseConfig } from "../lib/config";
 import { computeHolidays } from "../lib/holiday-engine";
 
 const SOURCE = {
+  getLanguages: () => ["en"],
+  setLanguages: () => {},
   getHolidays: (y: number) =>
     y === 2026
       ? [

@@ -13,7 +13,7 @@ import {
 } from "@mui/material";
 
 import type { CountryResolution } from "../../src/lib/country-codes.js";
-import { bridgeDayName, formatDateForDisplay, formatDayMonth, HOLIDAY_TYPES } from "../../src/lib/holiday-shared.js";
+import { formatDateForDisplay, formatDayMonth, HOLIDAY_TYPES } from "../../src/lib/holiday-shared.js";
 import type { ExcludeOption } from "./exclude-options";
 import { offeredOptions, type PreviewHoliday, type ScopeOption } from "./scope-options";
 
@@ -411,7 +411,6 @@ export function ExcludeTier(props: ExcludeTierProps): React.JSX.Element {
  * @param root0.preview the days of the current year and the neighbouring ones published today
  * @param root0.year the current year — the count line counts its days alone
  * @param root0.hasCountry whether a scope country is known
- * @param root0.systemLanguage the ioBroker system language (bridge-day name)
  * @param root0.dateFormat the system date format (chip dates)
  */
 export function PreviewTier({
@@ -419,14 +418,12 @@ export function PreviewTier({
   preview,
   year,
   hasCountry,
-  systemLanguage,
   dateFormat,
 }: {
   t: Translate;
   preview: PreviewHoliday[];
   year: number;
   hasCountry: boolean;
-  systemLanguage: string;
   dateFormat: string;
 }): React.JSX.Element {
   if (!hasCountry) {
@@ -465,7 +462,7 @@ export function PreviewTier({
             role="listitem"
             size="small"
             variant={h.type === "bridge" ? "outlined" : "filled"}
-            label={`${dateOf(h)} ${h.type === "bridge" ? bridgeDayName(systemLanguage) : h.name}`}
+            label={`${dateOf(h)} ${h.name}`}
           />
         ))}
       </Box>

@@ -1,6 +1,7 @@
 // K3 — the admin card and the adapter compute with the same functions; the preview shows exactly what is published.
-// The card half: the preview shows the days the shared builder gives for the calendar's settings in the system language,
-// with their dates and names. The adapter half (src/decisions/k3.test.ts) holds what is published against the same measure.
+// The card half: each calendar's preview shows the days the shared builder gives for its settings in the system language
+// (P-06), with their dates and names. The adapter half (src/decisions/k3.test.ts) holds what is published for the same
+// two calendars against the same measure.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -8,30 +9,33 @@ import { I18n } from "@iobroker/gui-components";
 
 type Options = Record<string, unknown>;
 type Days = Map<string, { date: string; name: string; type: string }>;
-/** A calendar object of the holiday library, as far as this guard uses it. */
-interface Library {
-  getLanguages: () => string[];
-  setLanguages: (languages: string[]) => void;
-}
-/** The shared module, as far as this guard uses it. */
-interface Shared {
-  buildScopeDays: (source: Library, year: number, options: Options) => { days: Days };
-  pickHolidayLanguages: (systemLanguage: string, available: string[]) => string[];
-  bridgeDayName: (language: string) => string;
-}
+/** The shared builder, as far as this guard uses it. */
+type Build = (source: object, year: number, options: Options) => { days: Days };
 
 /**
- * The language the holidays are named in, another one than that of the card's own texts (English). Luxembourg's data
- * carries it, but speaks French when nobody chooses a language.
+ * The language of the system, another one than that of the card's own texts (English). Switzerland's holidays have their
+ * own names in it, Germany's data does not carry it.
  */
-const SYSTEM_LANGUAGE = "de";
-const CALENDAR = { uid: "c1", id: "mine", name: "Mine", nameAuto: false, country: "LU" };
-const SETTINGS = { typePublic: true, typeBank: true, excludeHolidays: ["05-01"], includeBridgeDays: true };
-/** The same settings, as the shared builder is asked for them. */
-const ASKED = { country: "LU", types: ["public", "bank"], excludes: ["05-01"], bridgeDays: true };
+const SYSTEM_LANGUAGE = "fr";
+/** Two calendars: their location and settings, and the same settings as the shared builder is asked for them. */
+const CALENDARS = [
+  {
+    id: "luzern",
+    area: { country: "CH", state: "LU", region: "" },
+    settings: { typePublic: true, typeObservance: true, excludeHolidays: ["08-01"], includeBridgeDays: true },
+    asked: { country: "CH", types: ["public", "observance"], excludes: ["08-01"], bridgeDays: true },
+  },
+  {
+    id: "augsburg",
+    area: { country: "DE", state: "BY", region: "A" },
+    settings: { typePublic: true, typeBank: true, excludeHolidays: [], includeBridgeDays: true },
+    asked: { country: "DE", types: ["public", "bank"], excludes: [], bridgeDays: true },
+  },
+];
+type Calendar = (typeof CALENDARS)[number];
 
-/** What the card asked the shared builder for, and the days it gives for the settings below in the system language. */
-const calls = vi.hoisted(() => [] as { options: Options; measure: Days }[]);
+/** What the card asked the shared builder for, and what it gives for a calendar's settings in the same year. */
+const calls = vi.hoisted(() => [] as { options: Options; year: number; measure: (calendar: Calendar) => Days }[]);
 
 /**
  * An entry may leave out its year. So that it still says which day it shows, every holiday carries its year in its name;
@@ -50,14 +54,18 @@ function withYear(days: Days): Days {
 }
 
 vi.mock("../../../src/lib/holiday-shared.js", async importOriginal => {
-  const shared = await importOriginal<Shared>();
-  const buildScopeDays: Shared["buildScopeDays"] = (source, year, options) => {
+  const shared = await importOriginal<{ buildScopeDays: Build }>();
+  const buildScopeDays: Build = (source, year, options) => {
     // The measure is computed on a calendar object of its own, the card's stays untouched.
-    const own = new (source.constructor as new (country: string) => Library)(ASKED.country);
-    own.setLanguages(shared.pickHolidayLanguages(SYSTEM_LANGUAGE, own.getLanguages()));
-    const bridgeName = shared.bridgeDayName(SYSTEM_LANGUAGE);
-    const measure = shared.buildScopeDays(own, year, { ...ASKED, bridgeName }).days;
-    calls.push({ options, measure: withYear(measure) });
+    const Library = source.constructor as new (country: string, state: string, region: string) => object;
+    const measure = ({ area, asked }: Calendar): Days =>
+      withYear(
+        shared.buildScopeDays(new Library(area.country, area.state, area.region), year, {
+          ...asked,
+          systemLanguage: SYSTEM_LANGUAGE,
+        }).days,
+      );
+    calls.push({ options, year, measure });
     const result = shared.buildScopeDays(source, year, options);
     return { ...result, days: withYear(result.days) };
   };
@@ -97,7 +105,7 @@ class Parent extends React.Component<{ initial: Data; onWrite: (data: Data) => v
         isFloatComma: true,
         dateFormat: "",
         forceUpdate: () => {},
-        systemConfig: { country: "Luxembourg", language: SYSTEM_LANGUAGE },
+        systemConfig: { country: "Switzerland", language: SYSTEM_LANGUAGE },
         theme: {},
         _themeName: "light",
         onCommandRunning: () => {},
@@ -171,19 +179,19 @@ interface Day {
 }
 
 /**
- * The days the shared builder gives for the settings above in the system language, whatever year it was asked for.
+ * The days the shared builder gives for a calendar in the system language, in every year it was asked for.
  *
+ * @param calendar the calendar
  * @returns date and name of each day, in date order; none when nobody asked the builder
  */
-function builtDays(): Day[] {
-  const days = calls.flatMap(c => [...c.measure.values()]);
+function builtDays(calendar: Calendar): Day[] {
+  const years = [...new Map(calls.map(c => [c.year, c.measure])).values()];
+  const days = new Map(years.flatMap(measure => [...measure(calendar)]));
   need(
-    days.every(day => day.name),
+    [...days.values()].every(day => day.name),
     "every day of the measure has a name",
   );
-  return [...new Map(days.map(({ date, name }) => [date, { date, name }])).values()].sort((a, b) =>
-    a.date.localeCompare(b.date),
-  );
+  return [...days.values()].map(({ date, name }) => ({ date, name })).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /**
@@ -207,15 +215,17 @@ function shows(entry: string, day: Day): boolean {
 }
 
 /**
- * The days on which the card is opened, each with the days from yesterday to the day after tomorrow: Ascension Day 2026,
- * a Thursday with its bridge day after it, and New Year's Eve, whose next holiday is in another year.
+ * The days on which the card is opened, each with the days from yesterday to the day after tomorrow: Corpus Christi, a
+ * Thursday with its bridge day after it in both calendars, and New Year's Eve, whose next holiday is in another year.
  */
 const AROUND = {
-  "2026-05-14": ["2026-05-13", "2026-05-14", "2026-05-15", "2026-05-16"],
+  "2026-06-04": ["2026-06-03", "2026-06-04", "2026-06-05", "2026-06-06"],
   "2026-12-31": ["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"],
 };
 type Today = keyof typeof AROUND;
-const TODAYS = Object.keys(AROUND) as Today[];
+const CASES = (Object.keys(AROUND) as Today[]).flatMap(today =>
+  CALENDARS.map(calendar => ({ today, calendar, id: calendar.id })),
+);
 
 /**
  * The holidays among the days the adapter publishes today: from yesterday to the day after tomorrow, and the next one.
@@ -229,22 +239,65 @@ function publishedDays(days: Day[], today: Today): Day[] {
   return days.filter(day => AROUND[today].includes(day.date) || day === next);
 }
 
+/** Opens the card with both calendars and folds each of them open. */
+async function openCard(): Promise<HTMLElement> {
+  const { el } = await mount({
+    calendars: CALENDARS.map(({ id, area, settings }) => ({
+      uid: `u-${id}`,
+      id,
+      idAuto: false,
+      name: id,
+      nameAuto: false,
+      ...area,
+      ...settings,
+    })),
+  });
+  for (const fold of Array.from(el.querySelectorAll('[aria-expanded="false"]'))) {
+    if (CALENDARS.some(({ id }) => fold.textContent?.includes(id))) {
+      act(() => void fold.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    }
+  }
+  await settle(50);
+  return el;
+}
+
+/**
+ * Whose preview a list is: the calendar whose name stands nearest to it.
+ *
+ * @param list the list
+ * @returns the calendar's id
+ */
+function ownerOf(list: Element): string | undefined {
+  for (let el = list.parentElement; el; el = el.parentElement) {
+    const near = CALENDARS.filter(({ id }) => el?.textContent?.includes(id));
+    if (near.length > 0) {
+      need(near.length === 1, "a preview stands with one calendar");
+      return near[0].id;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Opens the card on a day.
  *
  * @param today the day
- * @returns the days the shared builder gives for the settings, in date order, and the preview's entries as they stand
+ * @param calendar the calendar whose preview is read
+ * @returns the days the shared builder gives for the calendar, in date order, and the preview's entries as they stand
  *   there, each with the one of these days it shows
  */
-async function preview(today: Today): Promise<{ built: Day[]; entries: { text: string; day?: Day }[] }> {
+async function preview(
+  today: Today,
+  calendar: Calendar,
+): Promise<{ built: Day[]; entries: { text: string; day?: Day }[] }> {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(`${today}T12:00:00`));
-  const { el } = await mount({ calendars: [{ ...CALENDAR, ...SETTINGS }] });
+  const el = await openCard();
   const list = Array.from(el.querySelectorAll('[role="list"]')).find(
-    l => l.getAttribute("aria-label") === en.ph_hc_preview_title,
+    l => l.getAttribute("aria-label") === en.ph_hc_preview_title && ownerOf(l) === calendar.id,
   );
-  need(list, "the card shows its preview");
-  const built = builtDays();
+  need(list, "the card shows the calendar's preview");
+  const built = builtDays(calendar);
   const entries = Array.from(list.querySelectorAll('[role="listitem"]')).map(item => {
     const text = item.textContent ?? "";
     const days = built.filter(day => shows(text, day));
@@ -257,34 +310,40 @@ async function preview(today: Today): Promise<{ built: Day[]; entries: { text: s
 
 // Which period the preview covers and in which order its entries stand is open: the rule names neither.
 describe("K3 the card previews the day list of the shared builder", () => {
-  it("K3: the builder computes with the calendar's settings", async () => {
-    await mount({ calendars: [{ ...CALENDAR, ...SETTINGS }] });
-    expect(calls.map(c => c.options)).toContainEqual(expect.objectContaining(ASKED));
+  it.each(CALENDARS)("K3: the builder computes with the calendar's settings ($id)", async ({ asked }) => {
+    await openCard();
+    expect(calls.map(c => c.options)).toContainEqual(expect.objectContaining(asked));
   });
 
-  it.each(TODAYS)(
-    "K3: every entry of the preview shows date and name of a day the builder gives for these settings (%s)",
-    async today => {
-      const { entries } = await preview(today);
+  it.each(CASES)(
+    "K3: every entry of the preview shows date and name of a day the builder gives for the calendar ($id, $today)",
+    async ({ today, calendar }) => {
+      const { entries } = await preview(today, calendar);
       expect(entries.filter(entry => !entry.day)).toEqual([]);
     },
   );
 
-  it.each(TODAYS)("K3: no day stands twice in the preview (%s)", async today => {
-    const { entries } = await preview(today);
+  it.each(CASES)("K3: no day stands twice in the preview ($id, $today)", async ({ today, calendar }) => {
+    const { entries } = await preview(today, calendar);
     const dates = entries.flatMap(entry => entry.day?.date ?? []);
     expect(dates.filter((date, i) => dates.indexOf(date) !== i)).toEqual([]);
   });
 
-  it.each(TODAYS)("K3: no day of the builder is missing between the days of the preview (%s)", async today => {
-    const { built, entries } = await preview(today);
-    const shown = built.filter(day => entries.some(entry => entry.day === day));
-    const between = built.slice(built.indexOf(shown[0]), built.indexOf(shown[shown.length - 1]) + 1);
-    expect(between.filter(day => !shown.includes(day))).toEqual([]);
-  });
+  it.each(CASES)(
+    "K3: no day of the builder is missing between the days of the preview ($id, $today)",
+    async ({ today, calendar }) => {
+      const { built, entries } = await preview(today, calendar);
+      const shown = built.filter(day => entries.some(entry => entry.day === day));
+      const between = built.slice(built.indexOf(shown[0]), built.indexOf(shown[shown.length - 1]) + 1);
+      expect(between.filter(day => !shown.includes(day))).toEqual([]);
+    },
+  );
 
-  it.each(TODAYS)("K3: the holidays the adapter publishes today stand in the preview (%s)", async today => {
-    const { built, entries } = await preview(today);
-    expect(publishedDays(built, today).filter(day => !entries.some(entry => entry.day === day))).toEqual([]);
-  });
+  it.each(CASES)(
+    "K3: the holidays the adapter publishes today stand in the preview ($id, $today)",
+    async ({ today, calendar }) => {
+      const { built, entries } = await preview(today, calendar);
+      expect(publishedDays(built, today).filter(day => !entries.some(entry => entry.day === day))).toEqual([]);
+    },
+  );
 });

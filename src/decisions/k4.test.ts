@@ -13,7 +13,11 @@ interface Raw {
 }
 
 function isHolidayOn(holiday: Raw, day: Date): boolean {
-  const source = { getHolidays: (y: number) => (holiday.date.startsWith(`${y}-`) ? [holiday] : []) };
+  const source = {
+    getHolidays: (y: number) => (holiday.date.startsWith(`${y}-`) ? [holiday] : []),
+    getLanguages: () => ["en"],
+    setLanguages: () => {},
+  };
   return computeHolidays(
     source as unknown as Parameters<typeof computeHolidays>[0],
     { country: "DE", state: "", region: "", holidayTypes: ["public"], excludeHolidays: [], includeBridgeDays: false },

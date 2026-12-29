@@ -22,7 +22,11 @@ const HOLIDAYS = [
 ];
 
 function nextOn(day: number): { name: string; date: string } {
-  const source = { getHolidays: (y: number) => HOLIDAYS.filter(h => h.date.startsWith(`${y}-`)) };
+  const source = {
+    getHolidays: (y: number) => HOLIDAYS.filter(h => h.date.startsWith(`${y}-`)),
+    getLanguages: () => ["en"],
+    setLanguages: () => {},
+  };
   const { next } = computeHolidays(
     source as unknown as Parameters<typeof computeHolidays>[0],
     { country: "DE", state: "", region: "", holidayTypes: ["public"], excludeHolidays: [], includeBridgeDays: false },

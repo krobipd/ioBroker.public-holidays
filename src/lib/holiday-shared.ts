@@ -750,6 +750,18 @@ export interface HolidaySource {
   getHolidays(year: number): SourceHoliday[] | undefined;
 }
 
+/** A {@link HolidaySource} whose names can be asked for in a language (a date-holidays instance). */
+export interface LocalizedHolidaySource extends HolidaySource {
+  /** The languages the country's data carries (date-holidays `getLanguages`). */
+  getLanguages(): string[];
+  /**
+   * The languages the names come in from now on (date-holidays `setLanguages`).
+   *
+   * @param languages the languages, most preferred first
+   */
+  setLanguages(languages: string[]): unknown;
+}
+
 /**
  * Every holiday of a scope in the window a day list is built from: the year before, the year and the year after.
  *
@@ -766,40 +778,44 @@ export function scopeHolidays(source: HolidaySource, year: number): { years: num
  * The days the runtime publishes around `year` — the runtime's result and the card's preview are
  * built HERE, with the same window and the same steps: the holidays of the year before, the year and
  * the year after (a multi-day holiday and a bridge day cross the year boundary), the day list
- * ({@link buildDayMap}) and, when enabled, the bridge days of the country's weekend.
+ * ({@link buildDayMap}) and, when enabled, the bridge days of the country's weekend. The names come out
+ * in the system language on both sides: the holidays' as the country's data carries them
+ * ({@link pickHolidayLanguages}), the bridge day's in the adapter's own text, which exists in all eleven
+ * languages ({@link bridgeDayName}) — a German system with a US scope gets "Brückentag" (audit S1).
  *
- * @param source the scope's holidays, per year
+ * @param source the scope's holidays, per year; it keeps the languages set here
  * @param year the reference year
- * @param options the enabled types, the excluded ids, the bridge-day switch, the country (weekend), the bridge-day name
+ * @param options the enabled types, the excluded ids, the bridge-day switch, the country (weekend), the system language
  * @param options.types the enabled holiday types
  * @param options.excludes the excluded holiday ids
  * @param options.bridgeDays whether bridge days are added
  * @param options.country the country code (its weekend)
- * @param options.bridgeName the bridge-day name to publish
+ * @param options.systemLanguage the ioBroker system language
  * @param options.otherAreaRules rule ids of the other areas ({@link currentExcludes}); without it the excluded
  *   ids are taken as they are
  * @returns the days keyed by calendar date, every raw holiday of the window, the window's years, and the
  *   excludes under the ids the data carries today
  */
 export function buildScopeDays(
-  source: HolidaySource,
+  source: LocalizedHolidaySource,
   year: number,
   options: {
     types: readonly string[];
     excludes: readonly string[];
     bridgeDays: boolean;
     country: string;
-    bridgeName: string;
+    systemLanguage: string;
     otherAreaRules?: () => ReadonlySet<string>;
   },
 ): { days: Map<string, HolidayDay>; raws: SourceHoliday[]; years: number[]; excludes: readonly string[] } {
+  source.setLanguages(pickHolidayLanguages(options.systemLanguage, source.getLanguages()));
   const { years, raws } = scopeHolidays(source, year);
   const excludes = options.otherAreaRules
     ? currentExcludes(options.excludes, raws, options.otherAreaRules)
     : options.excludes;
   const days = buildDayMap(raws, { types: options.types, excludes });
   if (options.bridgeDays) {
-    addBridgeDays(days, years, weekendDays(options.country), options.bridgeName);
+    addBridgeDays(days, years, weekendDays(options.country), bridgeDayName(options.systemLanguage));
   }
   return { days, raws, years, excludes };
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { ALL_TYPES, compute, makeConfig } from "../../test/helpers";
 import { computeHolidays, createHolidaysInstance, detectScopeIssue, logAvailableHolidays } from "./holiday-engine";
-import { isLoadableScopeKey, pickHolidayLanguages, toHolidayId } from "./holiday-shared";
+import { isLoadableScopeKey, toHolidayId } from "./holiday-shared";
 
 function makeDate(dateStr: string): Date {
   return new Date(`${dateStr}T12:00:00`);
@@ -11,7 +11,7 @@ function makeDate(dateStr: string): Date {
 
 describe("scope: country/state/region", () => {
   it("a country alone yields its holidays", () => {
-    expect(compute(makeConfig(), ["de"], { referenceDate: makeDate("2026-01-01") }).today).toEqual({
+    expect(compute(makeConfig(), "de", { referenceDate: makeDate("2026-01-01") }).today).toEqual({
       name: "Neujahr",
       isHoliday: true,
     });
@@ -29,8 +29,8 @@ describe("scope: country/state/region", () => {
     ["US/CA has César Chávez Day", { country: "US", state: "CA" }, { country: "US" }, "2026-03-31"],
     ["AT has its national day, DE does not", { country: "AT" }, { country: "DE" }, "2026-10-26"],
   ])("%s", (_what, withIt, withoutIt, date) => {
-    expect(compute(makeConfig(withIt), ["en"], { referenceDate: makeDate(date) }).today.isHoliday).toBe(true);
-    expect(compute(makeConfig(withoutIt), ["en"], { referenceDate: makeDate(date) }).today.isHoliday).toBe(false);
+    expect(compute(makeConfig(withIt), "en", { referenceDate: makeDate(date) }).today.isHoliday).toBe(true);
+    expect(compute(makeConfig(withoutIt), "en", { referenceDate: makeDate(date) }).today.isHoliday).toBe(false);
   });
 
   it.each([
@@ -42,7 +42,7 @@ describe("scope: country/state/region", () => {
     ["IN", "2026-01-26", "en"],
   ])("%s: %s is a holiday", (country, date, lang) => {
     expect(
-      compute(makeConfig({ country, holidayTypes: ALL_TYPES }), [lang], { referenceDate: makeDate(date) }).today
+      compute(makeConfig({ country, holidayTypes: ALL_TYPES }), lang, { referenceDate: makeDate(date) }).today
         .isHoliday,
     ).toBe(true);
   });
@@ -72,7 +72,7 @@ describe("scope: country/state/region", () => {
     ];
     for (const country of countries) {
       expect(
-        compute(makeConfig({ country }), ["en"], { referenceDate: makeDate("2026-06-15") }).next.isHoliday,
+        compute(makeConfig({ country }), "en", { referenceDate: makeDate("2026-06-15") }).next.isHoliday,
         country,
       ).toBe(true);
     }
@@ -84,21 +84,20 @@ describe("scope: country/state/region", () => {
 describe("type filter", () => {
   it("only the enabled types count (New Year is public, not bank)", () => {
     expect(
-      compute(makeConfig({ holidayTypes: ["bank"] }), ["de"], { referenceDate: makeDate("2026-01-01") }).today
-        .isHoliday,
+      compute(makeConfig({ holidayTypes: ["bank"] }), "de", { referenceDate: makeDate("2026-01-01") }).today.isHoliday,
     ).toBe(false);
   });
 
   it("no enabled type means no holidays at all — today and next", () => {
-    const result = compute(makeConfig({ holidayTypes: [] }), ["de"], { referenceDate: makeDate("2026-01-01") });
+    const result = compute(makeConfig({ holidayTypes: [] }), "de", { referenceDate: makeDate("2026-01-01") });
     expect(result.today.isHoliday).toBe(false);
     expect(result.next).toEqual({ name: "", isHoliday: false, date: "", daysUntil: 0 });
   });
 
   it("observance adds observance holidays (DE/BY Mariä Himmelfahrt)", () => {
     const at = { referenceDate: makeDate("2026-08-15") };
-    expect(compute(makeConfig({ state: "BY" }), ["de"], at).today.isHoliday).toBe(false);
-    expect(compute(makeConfig({ state: "BY", holidayTypes: ["public", "observance"] }), ["de"], at).today).toEqual({
+    expect(compute(makeConfig({ state: "BY" }), "de", at).today.isHoliday).toBe(false);
+    expect(compute(makeConfig({ state: "BY", holidayTypes: ["public", "observance"] }), "de", at).today).toEqual({
       name: "Mariä Himmelfahrt",
       isHoliday: true,
     });
@@ -113,10 +112,10 @@ describe("exclude list", () => {
 
   it("excludes a holiday by its id — as today and as tomorrow", () => {
     expect(
-      compute(makeConfig({ excludeHolidays: [newYear] }), ["de"], { referenceDate: makeDate("2026-01-01") }).today
+      compute(makeConfig({ excludeHolidays: [newYear] }), "de", { referenceDate: makeDate("2026-01-01") }).today
         .isHoliday,
     ).toBe(false);
-    const eve = compute(makeConfig({ excludeHolidays: [christmas] }), ["de"], {
+    const eve = compute(makeConfig({ excludeHolidays: [christmas] }), "de", {
       referenceDate: makeDate("2026-12-24"),
     });
     expect(eve.tomorrow.isHoliday).toBe(false);
@@ -124,9 +123,9 @@ describe("exclude list", () => {
 
   it("several holidays can be excluded, an unknown id changes nothing", () => {
     const config = makeConfig({ excludeHolidays: [newYear, christmas, "nonexistent_holiday"] });
-    expect(compute(config, ["de"], { referenceDate: makeDate("2026-01-01") }).today.isHoliday).toBe(false);
-    expect(compute(config, ["de"], { referenceDate: makeDate("2026-12-25") }).today.isHoliday).toBe(false);
-    expect(compute(config, ["de"], { referenceDate: makeDate("2026-12-26") }).today.isHoliday).toBe(true);
+    expect(compute(config, "de", { referenceDate: makeDate("2026-01-01") }).today.isHoliday).toBe(false);
+    expect(compute(config, "de", { referenceDate: makeDate("2026-12-25") }).today.isHoliday).toBe(false);
+    expect(compute(config, "de", { referenceDate: makeDate("2026-12-26") }).today.isHoliday).toBe(true);
   });
 
   it("an excluded holiday makes no bridge day", () => {
@@ -134,7 +133,7 @@ describe("exclude list", () => {
       includeBridgeDays: true,
       excludeHolidays: [toHolidayId("Christi Himmelfahrt", "easter 39")],
     });
-    expect(compute(config, ["de"], { referenceDate: makeDate("2026-05-15") }).today.isHoliday).toBe(false);
+    expect(compute(config, "de", { referenceDate: makeDate("2026-05-15") }).today.isHoliday).toBe(false);
   });
 });
 
@@ -145,16 +144,16 @@ describe("unmatched excludes — warned only when the id exists nowhere in the c
     // Martinstag (11-11, Burgenland) and Rupert (09-24, Salzburg) do not occur in Kärnten (AT/2): a
     // user who carried them over must NOT be warned — such an exclude is a harmless no-op.
     expect(
-      compute(makeConfig({ country: "AT", state: "2", excludeHolidays: ["11-11", "09-24"] }), ["de"], at)
+      compute(makeConfig({ country: "AT", state: "2", excludeHolidays: ["11-11", "09-24"] }), "de", at)
         .unmatchedExcludes,
     ).toEqual([]);
     expect(
-      compute(makeConfig({ country: "AT", state: "2", excludeHolidays: ["01-01"] }), ["de"], at).unmatchedExcludes,
+      compute(makeConfig({ country: "AT", state: "2", excludeHolidays: ["01-01"] }), "de", at).unmatchedExcludes,
     ).toEqual([]);
     expect(
-      compute(makeConfig({ holidayTypes: ["bank"], excludeHolidays: ["01-01"] }), ["de"], at).unmatchedExcludes,
+      compute(makeConfig({ holidayTypes: ["bank"], excludeHolidays: ["01-01"] }), "de", at).unmatchedExcludes,
     ).toEqual([]);
-    expect(compute(makeConfig({ holidayTypes: [], excludeHolidays: ["01-01"] }), ["de"], at).unmatchedExcludes).toEqual(
+    expect(compute(makeConfig({ holidayTypes: [], excludeHolidays: ["01-01"] }), "de", at).unmatchedExcludes).toEqual(
       [],
     );
   });
@@ -163,8 +162,8 @@ describe("unmatched excludes — warned only when the id exists nowhere in the c
     // The rule was "12-24" in date-holidays 3.37.0; the data says "12-24 since 2026" today.
     const eve = { referenceDate: makeDate("2027-12-24") };
     const hu = { country: "HU", holidayTypes: ["public"] };
-    expect(compute(makeConfig(hu), ["en"], eve).today.isHoliday).toBe(true);
-    const result = compute(makeConfig({ ...hu, excludeHolidays: ["12-24"] }), ["en"], eve);
+    expect(compute(makeConfig(hu), "en", eve).today.isHoliday).toBe(true);
+    const result = compute(makeConfig({ ...hu, excludeHolidays: ["12-24"] }), "en", eve);
     expect(result.today.isHoliday).toBe(false);
     expect(result.unmatchedExcludes).toEqual([]);
   });
@@ -184,7 +183,7 @@ describe("unmatched excludes — warned only when the id exists nowhere in the c
     ],
   ])("an exclude that lost its holiday is not guessed but reported: %s", (_why, scope, id) => {
     const at = { referenceDate: makeDate("2026-12-23") };
-    expect(compute(makeConfig({ ...scope, excludeHolidays: [id] }), ["en"], at).unmatchedExcludes).toEqual([id]);
+    expect(compute(makeConfig({ ...scope, excludeHolidays: [id] }), "en", at).unmatchedExcludes).toEqual([id]);
   });
 
   it("a national holiday the new state does not have is not reported after a changed location", () => {
@@ -198,7 +197,7 @@ describe("unmatched excludes — warned only when the id exists nowhere in the c
     expect(ids("")).toContain(columbusDay);
     expect(ids("CA")).not.toContain(columbusDay);
     const california = makeConfig({ country: "US", state: "CA", excludeHolidays: [columbusDay] });
-    expect(compute(california, ["en"], at).unmatchedExcludes).toEqual([]);
+    expect(compute(california, "en", at).unmatchedExcludes).toEqual([]);
   });
 
   it("once the new holiday is excluded as well, the leftover is not reported any more", () => {
@@ -210,13 +209,13 @@ describe("unmatched excludes — warned only when the id exists nowhere in the c
       .map(h => toHolidayId(h.name, h.rule));
     expect(juneteenth).toMatch(/^06-19_/);
     const both = { ...us, excludeHolidays: ["06-19", juneteenth] };
-    expect(compute(makeConfig(both), ["en"], at).unmatchedExcludes).toEqual([]);
+    expect(compute(makeConfig(both), "en", at).unmatchedExcludes).toEqual([]);
   });
 
   it("an id that exists nowhere in the country is reported", () => {
     const result = compute(
       makeConfig({ country: "AT", state: "2", excludeHolidays: ["11-11", "total_fake_xyz"] }),
-      ["de"],
+      "de",
       at,
     );
     expect(result.unmatchedExcludes).toEqual(["total_fake_xyz"]);
@@ -243,13 +242,14 @@ describe("same-date collisions and type priority", () => {
             name: e.name,
             type: e.type,
           })),
+      getLanguages: () => ["en"],
       setLanguages: () => undefined,
     } as never;
   }
 
   it("keeps the higher-priority type when two holidays share a date", () => {
     // Letting the observance win turns a day off into a "Gedenktag" in every visualisation.
-    const result = compute(makeConfig({ holidayTypes: ["public", "observance"] }), ["de"], {
+    const result = compute(makeConfig({ holidayTypes: ["public", "observance"] }), "de", {
       referenceDate: makeDate("2026-12-26"),
       instance: fakeInstance([
         { date: "2026-12-26", name: "Gedenktag", type: "observance" },
@@ -261,7 +261,7 @@ describe("same-date collisions and type priority", () => {
 
   it("ranks an unknown type LAST, never first", () => {
     // A date-holidays release can add a type this adapter does not know yet.
-    const result = compute(makeConfig({ holidayTypes: ["public", "brand_new_type"] }), ["de"], {
+    const result = compute(makeConfig({ holidayTypes: ["public", "brand_new_type"] }), "de", {
       referenceDate: makeDate("2026-12-25"),
       instance: fakeInstance([
         { date: "2026-12-25", name: "Neuer Typ", type: "brand_new_type" },
@@ -273,8 +273,8 @@ describe("same-date collisions and type priority", () => {
 
   it("real data: the public holiday survives several types on one day (AS 2027-12-24)", () => {
     const at = { referenceDate: makeDate("2027-12-24") };
-    const allTypes = compute(makeConfig({ country: "AS", holidayTypes: ["public", "bank", "optional"] }), ["en"], at);
-    const publicOnly = compute(makeConfig({ country: "AS" }), ["en"], at);
+    const allTypes = compute(makeConfig({ country: "AS", holidayTypes: ["public", "bank", "optional"] }), "en", at);
+    const publicOnly = compute(makeConfig({ country: "AS" }), "en", at);
     expect(publicOnly.today.isHoliday).toBe(true);
     expect(allTypes.today.name).toBe(publicOnly.today.name);
   });
@@ -285,15 +285,15 @@ describe("same-date collisions and type priority", () => {
 describe("bridge days in the result", () => {
   it("a Thursday holiday makes the Friday a bridge day — only when switched on", () => {
     const at = { referenceDate: makeDate("2026-05-15") };
-    expect(compute(makeConfig({ includeBridgeDays: true }), ["de"], at).today).toEqual({
+    expect(compute(makeConfig({ includeBridgeDays: true }), "de", at).today).toEqual({
       name: "Brückentag",
       isHoliday: true,
     });
-    expect(compute(makeConfig(), ["de"], at).today.isHoliday).toBe(false);
+    expect(compute(makeConfig(), "de", at).today.isHoliday).toBe(false);
   });
 
   it("a bridge day in the following year is found (Fri 2 Jan 2026 seen on 31 Dec 2025)", () => {
-    const result = compute(makeConfig({ includeBridgeDays: true }), ["de"], { referenceDate: makeDate("2025-12-31") });
+    const result = compute(makeConfig({ includeBridgeDays: true }), "de", { referenceDate: makeDate("2025-12-31") });
     expect(result.dayAfterTomorrow).toEqual({ name: "Brückentag", isHoliday: true });
   });
 
@@ -302,10 +302,10 @@ describe("bridge days in the result", () => {
     // own text. Friday after Thanksgiving 2026: an observance filtered away, so the Friday is bridged.
     const config = makeConfig({ country: "US", includeBridgeDays: true });
     const friday = { referenceDate: makeDate("2026-11-27") };
-    expect(compute(config, ["en"], { ...friday, systemLanguage: "de" }).today.name).toBe("Brückentag");
-    expect(compute(config, ["en"], { ...friday, systemLanguage: "xx" }).today.name).toBe("Bridge day");
+    expect(compute(config, "de", friday).today.name).toBe("Brückentag");
+    expect(compute(config, "xx", friday).today.name).toBe("Bridge day");
     expect(
-      compute(makeConfig({ country: "FR", includeBridgeDays: true }), ["fr"], { referenceDate: makeDate("2026-05-15") })
+      compute(makeConfig({ country: "FR", includeBridgeDays: true }), "fr", { referenceDate: makeDate("2026-05-15") })
         .today.name,
     ).toBe("Jour de pont");
   });
@@ -315,25 +315,25 @@ describe("bridge days in the result", () => {
 
 describe("relative days", () => {
   it("yesterday, tomorrow and the day after carry the names of the days around today", () => {
-    expect(compute(makeConfig(), ["de"], { referenceDate: makeDate("2026-01-02") }).yesterday).toEqual({
+    expect(compute(makeConfig(), "de", { referenceDate: makeDate("2026-01-02") }).yesterday).toEqual({
       name: "Neujahr",
       isHoliday: true,
     });
-    const eve = compute(makeConfig(), ["de"], { referenceDate: makeDate("2026-12-24") });
+    const eve = compute(makeConfig(), "de", { referenceDate: makeDate("2026-12-24") });
     expect(eve.tomorrow).toEqual({ name: "1. Weihnachtstag", isHoliday: true });
     expect(eve.dayAfterTomorrow).toEqual({ name: "2. Weihnachtstag", isHoliday: true });
   });
 
   it("a workday: every day empty, in the same shape", () => {
-    const result = compute(makeConfig(), ["de"], { referenceDate: makeDate("2026-03-11") });
+    const result = compute(makeConfig(), "de", { referenceDate: makeDate("2026-03-11") });
     for (const day of [result.yesterday, result.today, result.tomorrow, result.dayAfterTomorrow]) {
       expect(day).toEqual({ name: "", isHoliday: false });
     }
   });
 
   it("leap day and New Year's Eve are no public holidays in DE", () => {
-    expect(compute(makeConfig(), ["de"], { referenceDate: makeDate("2028-02-29") }).today.isHoliday).toBe(false);
-    expect(compute(makeConfig(), ["de"], { referenceDate: makeDate("2026-12-31") }).today.isHoliday).toBe(false);
+    expect(compute(makeConfig(), "de", { referenceDate: makeDate("2028-02-29") }).today.isHoliday).toBe(false);
+    expect(compute(makeConfig(), "de", { referenceDate: makeDate("2026-12-31") }).today.isHoliday).toBe(false);
   });
 });
 
@@ -348,30 +348,30 @@ describe("one computation per result", () => {
 
 describe("next holiday", () => {
   it("the next holiday ahead with its ISO date and the days until it", () => {
-    expect(compute(makeConfig(), ["de"], { referenceDate: makeDate("2026-01-02") }).next).toEqual({
+    expect(compute(makeConfig(), "de", { referenceDate: makeDate("2026-01-02") }).next).toEqual({
       name: "Karfreitag",
       isHoliday: true,
       date: "2026-04-03",
       daysUntil: 91,
     });
-    expect(compute(makeConfig(), ["de"], { referenceDate: makeDate("2026-04-02") }).next).toMatchObject({
+    expect(compute(makeConfig(), "de", { referenceDate: makeDate("2026-04-02") }).next).toMatchObject({
       date: "2026-04-03",
       daysUntil: 1,
     });
   });
 
   it("a holiday today is not next", () => {
-    expect(compute(makeConfig(), ["de"], { referenceDate: makeDate("2026-01-01") }).next.date).toBe("2026-04-03");
+    expect(compute(makeConfig(), "de", { referenceDate: makeDate("2026-01-01") }).next.date).toBe("2026-04-03");
   });
 
   it("a bridge day is next as well, not passed over for the holiday after it (Ascension Day 2026)", () => {
     const seenFrom = makeDate("2026-05-14");
-    const { next } = compute(makeConfig({ includeBridgeDays: true }), ["de"], { referenceDate: seenFrom });
+    const { next } = compute(makeConfig({ includeBridgeDays: true }), "de", { referenceDate: seenFrom });
     expect(next).toMatchObject({ isHoliday: true, date: "2026-05-15", daysUntil: 1 });
   });
 
   it("reaches into the next year from December", () => {
-    expect(compute(makeConfig(), ["de"], { referenceDate: makeDate("2026-12-27") }).next).toMatchObject({
+    expect(compute(makeConfig(), "de", { referenceDate: makeDate("2026-12-27") }).next).toMatchObject({
       name: "Neujahr",
       date: "2027-01-01",
     });
@@ -381,18 +381,15 @@ describe("next holiday", () => {
 // ─── Localization ───────────────────────────────────────────────────
 
 describe("localization", () => {
-  it("the holiday names follow the languages set", () => {
+  it("the holiday names follow the system language", () => {
     const at = { referenceDate: makeDate("2026-01-01") };
-    expect(compute(makeConfig(), ["de"], at).today.name).toBe("Neujahr");
-    expect(compute(makeConfig(), ["en"], at).today.name).toBe("New Year’s Day");
-    expect(compute(makeConfig({ country: "IT" }), ["it"], at).today.name).toContain("Capodanno");
+    expect(compute(makeConfig(), "de", at).today.name).toBe("Neujahr");
+    expect(compute(makeConfig(), "en", at).today.name).toBe("New Year’s Day");
+    expect(compute(makeConfig({ country: "IT" }), "it", at).today.name).toContain("Capodanno");
   });
 
   it("a system language the country's data lacks falls back to English (DE data, Swedish system)", () => {
-    const languages = pickHolidayLanguages("sv", createHolidaysInstance(makeConfig()).getLanguages());
-    expect(compute(makeConfig(), languages, { referenceDate: makeDate("2026-01-01") }).today.name).toBe(
-      "New Year’s Day",
-    );
+    expect(compute(makeConfig(), "sv", { referenceDate: makeDate("2026-01-01") }).today.name).toBe("New Year’s Day");
   });
 });
 
@@ -400,7 +397,7 @@ describe("localization", () => {
 
 describe("multi-day holidays count on every day", () => {
   it("RU 3 January: today is the New Year holiday, and next is its next day, 4 January", () => {
-    const result = compute(makeConfig({ country: "RU" }), ["en"], { referenceDate: makeDate("2026-01-03") });
+    const result = compute(makeConfig({ country: "RU" }), "en", { referenceDate: makeDate("2026-01-03") });
     expect(result.today).toEqual({ name: "New Year Holiday", isHoliday: true });
     expect(result.tomorrow.isHoliday).toBe(true);
     // Nothing of the holiday running today is skipped: its next day is `next`.
@@ -408,28 +405,27 @@ describe("multi-day holidays count on every day", () => {
   });
 
   it("the last day of a multi-day holiday: next is the following holiday, with the days until it (RU)", () => {
-    const result = compute(makeConfig({ country: "RU" }), ["en"], { referenceDate: makeDate("2026-01-08") });
+    const result = compute(makeConfig({ country: "RU" }), "en", { referenceDate: makeDate("2026-01-08") });
     expect(result.today.isHoliday).toBe(true);
     expect(result.next).toMatchObject({ date: "2026-02-23", daysUntil: 46 });
   });
 
   it("the day before a multi-day holiday: next is its first day", () => {
-    const result = compute(makeConfig({ country: "KR" }), ["en"], { referenceDate: makeDate("2026-09-23") });
+    const result = compute(makeConfig({ country: "KR" }), "en", { referenceDate: makeDate("2026-09-23") });
     expect(result.next).toMatchObject({ name: "Korean Thanksgiving", date: "2026-09-24", daysUntil: 1 });
     expect(result.dayAfterTomorrow).toEqual({ name: "Korean Thanksgiving", isHoliday: true });
   });
 
   it("VN Tết: every day of the holidays, not only the first", () => {
     for (const day of ["2026-02-16", "2026-02-18", "2026-02-20"]) {
-      expect(
-        compute(makeConfig({ country: "VN" }), ["en"], { referenceDate: makeDate(day) }).today.isHoliday,
-        day,
-      ).toBe(true);
+      expect(compute(makeConfig({ country: "VN" }), "en", { referenceDate: makeDate(day) }).today.isHoliday, day).toBe(
+        true,
+      );
     }
   });
 
   it("yesterday on 1 January reaches back into the previous year (TH New Year's Eve)", () => {
-    const result = compute(makeConfig({ country: "TH" }), ["en"], { referenceDate: makeDate("2027-01-01") });
+    const result = compute(makeConfig({ country: "TH" }), "en", { referenceDate: makeDate("2027-01-01") });
     expect(result.yesterday).toEqual({ name: "New Year’s Eve", isHoliday: true });
   });
 });
@@ -439,13 +435,13 @@ describe("multi-day holidays count on every day", () => {
 describe("the run at midnight", () => {
   // The daily run starts at 00:00 local time; a test at noon cannot tell a local date from a UTC one.
   it("30 seconds after midnight on a holiday: today is that holiday", () => {
-    const result = compute(makeConfig(), ["en"], { referenceDate: new Date(2026, 9, 3, 0, 0, 30) });
+    const result = compute(makeConfig(), "en", { referenceDate: new Date(2026, 9, 3, 0, 0, 30) });
     expect(result.today.isHoliday).toBe(true);
     expect(result.yesterday.isHoliday).toBe(false);
   });
 
   it("30 seconds before midnight on the eve: the holiday is tomorrow, and next in 1 day", () => {
-    const result = compute(makeConfig(), ["en"], { referenceDate: new Date(2026, 9, 2, 23, 59, 30) });
+    const result = compute(makeConfig(), "en", { referenceDate: new Date(2026, 9, 2, 23, 59, 30) });
     expect(result.today.isHoliday).toBe(false);
     expect(result.tomorrow.isHoliday).toBe(true);
     expect(result.next).toMatchObject({ date: "2026-10-03", daysUntil: 1 });
@@ -457,7 +453,7 @@ describe("the run at midnight", () => {
     const previous = process.env.TZ;
     process.env.TZ = "Europe/Vienna";
     try {
-      const result = compute(makeConfig(), ["de"], { referenceDate: new Date(2026, 2, 28, 0, 0, 30) });
+      const result = compute(makeConfig(), "de", { referenceDate: new Date(2026, 2, 28, 0, 0, 30) });
       expect(result.next).toMatchObject({ date: "2026-04-03", daysUntil: 6 });
     } finally {
       if (previous === undefined) {

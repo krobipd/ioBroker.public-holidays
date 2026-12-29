@@ -12,13 +12,17 @@ import { buildScopeDays } from "../lib/holiday-shared";
  */
 function bridges(country: string, dates: string[]): string[] {
   const holidays = dates.map(d => ({ date: `${d} 00:00:00`, name: `Holiday ${d}`, type: "public", rule: d.slice(5) }));
-  const source = { getHolidays: (y: number) => holidays.filter(h => h.date.startsWith(`${y}-`)) };
+  const source = {
+    getHolidays: (y: number) => holidays.filter(h => h.date.startsWith(`${y}-`)),
+    getLanguages: () => ["en"],
+    setLanguages: () => {},
+  };
   const { days } = buildScopeDays(source, 2026, {
     types: ["public"],
     excludes: [],
     bridgeDays: true,
     country,
-    bridgeName: "Bridge day",
+    systemLanguage: "en",
   });
   return [...days.values()]
     .filter(d => d.type === "bridge")

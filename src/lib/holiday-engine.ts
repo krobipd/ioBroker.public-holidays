@@ -1,7 +1,6 @@
 import Holidays from "date-holidays";
 import type { AdapterConfig, ComputedHolidays, DayInfo, NextHoliday } from "./types";
 import {
-  bridgeDayName,
   buildScopeDays,
   daysBetween,
   excludeKey,
@@ -24,12 +23,7 @@ const EMPTY_DAY: DayInfo = { name: "", isHoliday: false };
 export interface ComputeOptions {
   /** Reference "today" for deterministic tests; defaults to the current date. */
   referenceDate?: Date;
-  /**
-   * The ioBroker system language. It names the adapter's OWN bridge-day text, which exists in all
-   * eleven languages — unlike the holiday names, whose language the instance's languages decide per
-   * what the country's data can deliver. A German system with a US scope publishes "Brückentag",
-   * as the card shows it (audit S1).
-   */
+  /** The ioBroker system language the names are published in (holiday-shared buildScopeDays). */
   systemLanguage: string;
 }
 
@@ -50,7 +44,7 @@ export function createHolidaysInstance(config: AdapterConfig): Holidays {
  * The published result for a scope: yesterday … the day after tomorrow, the next holiday ahead and
  * the excludes the data no longer backs.
  *
- * @param hd the scope's date-holidays instance, its languages set
+ * @param hd the scope's date-holidays instance; it speaks the system language afterwards
  * @param config the resolved adapter config
  * @param options reference date and system language
  * @returns the result to publish
@@ -63,7 +57,7 @@ export function computeHolidays(hd: Holidays, config: AdapterConfig, options: Co
     excludes: config.excludeHolidays,
     bridgeDays: config.includeBridgeDays,
     country: config.country,
-    bridgeName: bridgeDayName(options.systemLanguage),
+    systemLanguage: options.systemLanguage,
     otherAreaRules: () => otherAreaRuleIds(hd, config.country, (c, s, r) => new Holidays(c, s, r)),
   });
   const published = publishedDays(days, todayKey);

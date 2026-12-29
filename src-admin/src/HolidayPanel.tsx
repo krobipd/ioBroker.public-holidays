@@ -174,7 +174,6 @@ export function HolidayPanel(props: HolidayPanelProps): React.JSX.Element {
         preview={preview}
         year={year}
         hasCountry={!!scopeCountry}
-        systemLanguage={systemLanguage}
         dateFormat={dateFormat}
       />
     </Box>
