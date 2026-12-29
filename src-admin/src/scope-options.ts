@@ -13,6 +13,7 @@ import {
   isLoadableScopeKey,
   otherAreaRuleIds,
   pickHolidayLanguages,
+  publishedDays,
 } from "../../src/lib/holiday-shared.js";
 import { type MakeScopedHolidays, makeScopedHolidays, type ScopeSelection } from "./scoped-holidays";
 
@@ -139,22 +140,24 @@ export interface PreviewHoliday {
 }
 
 /**
- * The holidays the runtime would publish for `scope` in `referenceYear`, built by the SAME function
- * the runtime uses (holiday-shared buildScopeDays, the same three-year window), then cut to the year
- * shown ("N holidays for 2026") — a bridge day across the year boundary (31 December before a Friday
- * New Year) is decided the same way on both sides. Names come in the language the runtime publishes,
- * the system language (holiday-shared pickHolidayLanguages).
+ * The holidays the runtime publishes for `scope` over the current year, built by the SAME function
+ * the runtime uses (holiday-shared buildScopeDays, the same three-year window) — a bridge day across
+ * the year boundary (31 December before a Friday New Year) is decided the same way on both sides.
+ * Around New Year a day of a neighbouring year is among them when the runtime publishes it TODAY
+ * (holiday-shared publishedDays: 1 January as the next holiday, 31 December as yesterday), and no
+ * other one. Names come in the language the runtime publishes, the system language (holiday-shared
+ * pickHolidayLanguages).
  *
  * @param scope the scope, the enabled types, the excludes and the bridge-day switch
- * @param options the system language, the year shown and the scope constructor
+ * @param options the system language, today and the scope constructor
  * @param options.systemLanguage the ioBroker system language
- * @param options.referenceYear the year shown
+ * @param options.today today's calendar key
  * @param options.makeHolidays builds the scope's date-holidays instance
- * @returns the days of the year, in date order
+ * @returns the days of the current year and the neighbouring ones published today, in date order
  */
 export function buildPreviewHolidays(
   scope: PreviewScope,
-  options: { systemLanguage: string; referenceYear: number; makeHolidays?: MakeScopedHolidays },
+  options: { systemLanguage: string; today: string; makeHolidays?: MakeScopedHolidays },
 ): PreviewHoliday[] {
   // No country, or no enabled type: the runtime publishes nothing, so the preview shows nothing.
   if (!scope.country || scope.types.length === 0) {
@@ -170,8 +173,9 @@ export function buildPreviewHolidays(
   }
   hd.setLanguages(pickHolidayLanguages(options.systemLanguage, hd.getLanguages()));
 
+  const year = options.today.slice(0, 4);
   // The localized "bridge day" name is filled in by the card; the preview only needs the date.
-  const { days } = buildScopeDays(hd, options.referenceYear, {
+  const { days } = buildScopeDays(hd, Number(year), {
     types: scope.types,
     excludes: scope.excludeHolidays,
     bridgeDays: scope.includeBridgeDays,
@@ -179,9 +183,9 @@ export function buildPreviewHolidays(
     bridgeName: "",
     otherAreaRules: () => otherAreaRuleIds(hd, scope.country, make),
   });
-  const prefix = String(options.referenceYear);
+  const publishedToday = Object.values(publishedDays(days, options.today));
   return Array.from(days.values())
-    .filter(d => d.date.startsWith(prefix))
+    .filter(d => d.date.startsWith(year) || publishedToday.includes(d))
     .map(({ date, name, type }) => ({ date, name, type }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }

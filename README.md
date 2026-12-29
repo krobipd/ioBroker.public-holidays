@@ -170,6 +170,7 @@ Holidays that last several days (New Year holidays in Russia, Chuseok, Tết, Ei
 - Changed: New holiday data now comes with an adapter update only, so the preview in the settings always matches the datapoints.
 - Improved: Holiday data of date-holidays 3.40.1 — e.g. the Cook Islands' islands and Timaru and Buller in New Zealand now get their own holidays.
 - Changed: The holiday type "School holidays" is now called "Days off school" — days on which schools are closed, e.g. the Day of Repentance in Bavaria. Its days stay the same.
+- Fixed: Around New Year the preview in the settings also shows the holidays of the neighbouring year that the datapoints already carry.
 
 ### 0.20.0 (2026-10-02) — stable
 

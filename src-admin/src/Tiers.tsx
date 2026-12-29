@@ -13,7 +13,7 @@ import {
 } from "@mui/material";
 
 import type { CountryResolution } from "../../src/lib/country-codes.js";
-import { bridgeDayName, formatDayMonth, HOLIDAY_TYPES } from "../../src/lib/holiday-shared.js";
+import { bridgeDayName, formatDateForDisplay, formatDayMonth, HOLIDAY_TYPES } from "../../src/lib/holiday-shared.js";
 import type { ExcludeOption } from "./exclude-options";
 import { offeredOptions, type PreviewHoliday, type ScopeOption } from "./scope-options";
 
@@ -408,8 +408,8 @@ export function ExcludeTier(props: ExcludeTierProps): React.JSX.Element {
  *
  * @param root0 the tier's props
  * @param root0.t card translation
- * @param root0.preview the days of the year shown
- * @param root0.year the year shown
+ * @param root0.preview the days of the current year and the neighbouring ones published today
+ * @param root0.year the current year — the count line counts its days alone
  * @param root0.hasCountry whether a scope country is known
  * @param root0.systemLanguage the ioBroker system language (bridge-day name)
  * @param root0.dateFormat the system date format (chip dates)
@@ -436,8 +436,13 @@ export function PreviewTier({
       </Stage>
     );
   }
-  const bridgeCount = preview.filter(h => h.type === "bridge").length;
-  const holidayCount = preview.length - bridgeCount;
+  const inYear = (h: PreviewHoliday): boolean => h.date.startsWith(String(year));
+  const counted = preview.filter(inYear);
+  const bridgeCount = counted.filter(h => h.type === "bridge").length;
+  const holidayCount = counted.length - bridgeCount;
+  // "01.01." alone would read as a day of the year in the count line.
+  const dateOf = (h: PreviewHoliday): string =>
+    inYear(h) ? formatDayMonth(h.date, dateFormat) : formatDateForDisplay(h.date, dateFormat);
   return (
     <Stage title={t("ph_hc_preview_title")}>
       <Typography
@@ -460,7 +465,7 @@ export function PreviewTier({
             role="listitem"
             size="small"
             variant={h.type === "bridge" ? "outlined" : "filled"}
-            label={`${formatDayMonth(h.date, dateFormat)} ${h.type === "bridge" ? bridgeDayName(systemLanguage) : h.name}`}
+            label={`${dateOf(h)} ${h.type === "bridge" ? bridgeDayName(systemLanguage) : h.name}`}
           />
         ))}
       </Box>

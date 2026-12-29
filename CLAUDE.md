@@ -29,7 +29,7 @@ src/main.ts                   → onReady: Übersetzungen → Einstellungs-Migra
 src/lib/holiday-shared.ts     → EINZIGE Quelle für alles, was Runtime UND Karte gleich sehen müssen: native-Leser (Trim),
                                 Typen, Scope-Code-Regeln (sameCode, isLoadableScopeKey), toHolidayId, beats, Abwahl-
                                 Regeln (substituteBases, currentExcludes), Wochenende je Land, Brückentag-Namen, Sprachregel,
-                                Tagesliste über das Drei-Jahres-Fenster (buildScopeDays → buildDayMap → addBridgeDays), Kalenderschlüssel, Datumsformate, Kalenderliste (Leser, Kennungs-Slug,
+                                Tagesliste über das Drei-Jahres-Fenster (buildScopeDays → buildDayMap → addBridgeDays), welche Tage davon heute publiziert werden (publishedDays), Kalenderschlüssel, Datumsformate, Kalenderliste (Leser, Kennungs-Slug,
                                 Standard-Kennung und -Name), Schaden der Liste (listDamage), belegte Kennungen (takenIds), Ordner-Regel (treeCalendars, planFolders, sharesRecording: was umzieht, was
                                 geht — Lauf und roter Kasten der Karte; ob ein Ziel frei ist, prüft der Umzugs-Master). IMPORT-FREI (landet in zwei Bündeln); Wächter single-source.test.ts
 src/lib/calendars.ts          → die Einstellungen von 0.20.x als erster Kalender (takenOverList), Kalender-Scope, Ordnername, gültige
@@ -73,7 +73,7 @@ test/date-holidays-tree.mjs → die Pakete, mit denen date-holidays rechnet, aus
 
 1. **Schedule-Mode statt Daemon** — ein Lauf je Tag braucht keinen Prozess dazwischen.
 2. **date-holidays ist die einzige Engine, offline** — die Daten-Lizenz ist CC-BY-SA-4.0 (SPDX des Pakets seit 3.38.1).
-3. **Runtime und Karte lesen die Einstellungen und bauen die Tagesliste mit denselben Funktionen aus `holiday-shared.ts` (`buildScopeDays`, Leser, Scope-Code-Regeln)** — die Vorschau zeigt, was publiziert wird, und kann nicht auseinanderlaufen.
+3. **Runtime und Karte lesen die Einstellungen und bauen die Tagesliste mit denselben Funktionen aus `holiday-shared.ts` (`buildScopeDays`, `publishedDays`, Leser, Scope-Code-Regeln)** — die Vorschau zeigt, was publiziert wird, und kann nicht auseinanderlaufen: das laufende Jahr und aus einem Nachbarjahr nur, was heute in den Datenpunkten steht (Werkbank-Leitung 2026-12-29).
 4. **Mehrtägige Feiertage zählen an jedem Tag, an dessen Mittag (Ortszeit) sie noch laufen; der Vorabend zählt nicht** — date-holidays führt sie als EINEN Eintrag mit Dauer.
 5. **`next` zeigt den nächsten Feiertagstag nach heute; läuft ein mehrtägiger Feiertag, ist das sein nächster Tag (Tag 2, Tag 3 …), nichts wird übersprungen** — krobi 2026-10-02 (Register K5); der heutige Tag selbst steht in `today`.
 6. **Brückentag = einzelner Arbeitstag zwischen zwei freien Tagen, mindestens einer davon ein Feiertag des Saatjahres** — Wochenende je Land (date-holidays-Daten vor CLDR), Auslöser nur ganztägige public/bank.

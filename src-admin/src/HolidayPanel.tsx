@@ -12,6 +12,7 @@ import {
   readStringArray,
   readTrimmed,
   sameCode,
+  toDateKey,
 } from "../../src/lib/holiday-shared.js";
 // The same resolution of the stored system country the runtime applies (both admin lists).
 import { resolveCountryName } from "../../src/lib/country-codes.js";
@@ -62,7 +63,8 @@ export function HolidayPanel(props: HolidayPanelProps): React.JSX.Element {
   const { data, systemCountry, systemLanguage, dateFormat, onChange, onChangeMany } = props;
   const lang = I18n.getLanguage();
   const t = (key: string, ...args: (string | number)[]): string => I18n.t(key, ...args);
-  const year = new Date().getFullYear();
+  const today = toDateKey(new Date());
+  const year = Number(today.slice(0, 4));
 
   const storedCountry = readTrimmed(data, "country");
   const storedState = readTrimmed(data, "state");
@@ -121,9 +123,9 @@ export function HolidayPanel(props: HolidayPanelProps): React.JSX.Element {
     () =>
       buildPreviewHolidays(
         { country: scopeCountry, state, region, types: enabled, excludeHolidays, includeBridgeDays },
-        { systemLanguage, referenceYear: year },
+        { systemLanguage, today },
       ),
-    [scopeCountry, state, region, enabledKey, excludeKey, includeBridgeDays, systemLanguage, year],
+    [scopeCountry, state, region, enabledKey, excludeKey, includeBridgeDays, systemLanguage, today],
   );
 
   return (

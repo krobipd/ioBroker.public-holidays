@@ -13,14 +13,14 @@
  *
  * Runs via `npm run test:admin` (src-admin/vitest.config.ts) — it needs src-admin/node_modules.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { I18n } from "@iobroker/gui-components";
 
 import CalendarsConfig from "./CalendarsConfig";
 import TreeChanges from "./TreeChanges";
-import { buildPreviewHolidays, getCountryOptions, getStateOptions } from "./scope-options";
+import { getCountryOptions, getStateOptions } from "./scope-options";
 import en from "./i18n/en.json";
 
 type Data = Record<string, unknown>;
@@ -745,15 +745,48 @@ describe("the calendar card shows what the runtime will publish (0.18.0)", () =>
     expect(el.textContent).toContain(en.ph_hc_autodetect_nodata.replace("%s", "Qatar"));
   });
 
-  it("the preview counts the year it shows", async () => {
-    const { container: el } = await mount(native(calendar({ country: "DE", typePublic: true, excludeHolidays: [] })));
-    await settle(100);
-    const year = new Date().getFullYear();
-    const count = buildPreviewHolidays(
-      { country: "DE", state: "", region: "", types: ["public"], excludeHolidays: [], includeBridgeDays: false },
-      { systemLanguage: "en", referenceYear: year },
-    ).length;
-    expect(el.textContent).toContain(en.ph_hc_preview_count.replace("%s", String(count)).replace("%s", String(year)));
+  /**
+   * Opens the card for Germany on a day, with the system date format DD.MM.YYYY.
+   *
+   * @param today the day
+   * @param types the holiday types switched on
+   * @returns the date of each preview entry and the line above them
+   */
+  async function previewOn(today: string, types: Data): Promise<{ dates: (string | undefined)[]; line: string }> {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${today}T12:00:00`));
+    try {
+      const { container: el } = await mount(native(calendar({ country: "DE", excludeHolidays: [], ...types })), {
+        country: "Germany",
+        language: "en",
+        dateFormat: "DD.MM.YYYY",
+      });
+      const list = el.querySelector(`[role="list"][aria-label="${en.ph_hc_preview_title}"]`)!;
+      const dates = Array.from(list.querySelectorAll('[role="listitem"]')).map(e => e.textContent?.split(" ")[0]);
+      return { dates, line: list.previousElementSibling?.textContent ?? "" };
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+  const PUBLIC_2026 = ["01.01.", "03.04.", "06.04.", "01.05.", "14.05.", "25.05.", "03.10.", "25.12.", "26.12."];
+
+  it("the preview lists every day of the current year, past ones too, and none of another", async () => {
+    const { dates, line } = await previewOn("2026-05-14", { typePublic: true });
+    expect(dates).toEqual(PUBLIC_2026);
+    expect(line).toBe("9 holidays detected for 2026");
+  });
+
+  it("at the end of the year the next holiday joins with its year, and the count stays the year's", async () => {
+    const { dates, line } = await previewOn("2026-12-29", { typePublic: true });
+    expect(dates).toEqual([...PUBLIC_2026, "01.01.2027"]);
+    expect(line).toBe("9 holidays detected for 2026");
+  });
+
+  it("on 1 January yesterday's holiday stands in front with its year, and the count leaves it out", async () => {
+    const { dates, line } = await previewOn("2027-01-01", { typePublic: true, typeBank: true });
+    const year = ["01.01.", "26.03.", "29.03.", "01.05.", "06.05.", "17.05.", "03.10."];
+    expect(dates).toEqual(["31.12.2026", ...year, "24.12.", "25.12.", "26.12.", "31.12."]);
+    expect(line).toBe("11 holidays detected for 2027");
   });
 
   it("editing the exclude list keeps orphans and excludes of switched-off types (audit M31)", async () => {

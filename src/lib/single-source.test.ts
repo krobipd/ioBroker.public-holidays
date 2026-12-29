@@ -77,6 +77,7 @@ const SINGLE_SOURCE: Array<{ what: string; marker: RegExp; home?: string }> = [
   { what: "the holiday-name language rule", marker: /available\.includes\(lang\)/ },
   { what: "the bridge-day names", marker: /BRIDGE_DAY_NAMES\s*[:=]\s*(Record|\{)/ },
   { what: "the three-year window of the day list", marker: /\[\s*\w+\s*-\s*1,\s*\w+,\s*\w+\s*\+\s*1\s*\]/ },
+  { what: "the days published today", marker: /\.date\s*>\s*todayKey/ },
   { what: "the stored-field reader (trimmed)", marker: /typeof v === "string" \? v\.trim\(\)/ },
   { what: "the stored-list reader", marker: /\(x\): x is string => typeof x === "string"/ },
   { what: "the scope-code match regardless of case", marker: /\.toUpperCase\(\)\s*===\s*\w+\.toUpperCase\(\)/ },

@@ -77,6 +77,20 @@ function before(step: string): string[] {
   return events.slice(0, events.indexOf(step));
 }
 
+/**
+ * Whether js-controller starts the instance again. It does so after every change of the instance object, whatever exit
+ * code the adapter ended with, but only for an enabled instance; one in schedule mode runs at once only with `allowInit`,
+ * otherwise not before the next time of its schedule.
+ *
+ * @param stub the adapter after the start that changed its instance object
+ * @returns whether the halt is a restart
+ */
+function startsAgain(stub: FakeAdapter): boolean {
+  const { common = {} } = stub.objects.get(INSTANCE) as { common?: Record<string, unknown> };
+  const { enabled, mode, schedule, allowInit } = common;
+  return enabled === true && (mode === "daemon" || (mode === "schedule" && !!schedule && allowInit === true));
+}
+
 describe("K11 start order", () => {
   it("K11: the translations load before the cleanup of an old setting", async () => {
     await start({ common: SCHEDULE, native: OLD_SETTING });
@@ -90,9 +104,13 @@ describe("K11 start order", () => {
     expect(before("repair")).toContain("cleanup");
   });
 
-  it("K11: the repair comes after the translations and means a restart", async () => {
-    const stub = await start({ common: { mode: "daemon" }, native: {} });
+  it.each([
+    ["the mode", { mode: "daemon" }],
+    ["a leftover of an earlier version", { ...SCHEDULE, supportedMessages: { stopInstance: true } }],
+  ])("K11: the repair of %s comes after the translations and means a restart", async (_what, broken) => {
+    const stub = await start({ common: { ...broken, enabled: true, allowInit: true }, native: {} });
     expect(before("repair")).toContain("translations");
     expect(stub.stops).not.toEqual([]);
+    expect(startsAgain(stub)).toBe(true);
   });
 });

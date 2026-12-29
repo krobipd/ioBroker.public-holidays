@@ -164,9 +164,11 @@ removes the Friday bridge day that came with it.
 ### Detected holidays
 
 The bottom of the card previews the holidays the adapter will detect for the current year with your
-current settings — including bridge days and minus your exclusions. It is built by the same functions
-the adapter uses and names holidays in the ioBroker system language like the data points, so what
-you see is what you get. With no country chosen it shows the detected system country.
+current settings — including bridge days and minus your exclusions. Around New Year it adds the
+holidays of the neighbouring year that the data points already carry (1 January as the next holiday,
+for example), shown with their year. It is built by the same functions the adapter uses and names
+holidays in the ioBroker system language like the data points, so what you see is what you get. With
+no country chosen it shows the detected system country.
 
 ## Data points
 

@@ -9,9 +9,9 @@ import {
   isLoadableScopeKey,
   isSubstituteId,
   otherAreaRuleIds,
+  publishedDays,
   sameCode,
   sameDateIds,
-  shiftKey,
   type SourceHoliday,
   toDateKey,
   toHolidayId,
@@ -66,12 +66,13 @@ export function computeHolidays(hd: Holidays, config: AdapterConfig, options: Co
     bridgeName: bridgeDayName(options.systemLanguage),
     otherAreaRules: () => otherAreaRuleIds(hd, config.country, (c, s, r) => new Holidays(c, s, r)),
   });
+  const published = publishedDays(days, todayKey);
   return {
-    yesterday: dayInfo(days, shiftKey(todayKey, -1)),
-    today: dayInfo(days, todayKey),
-    tomorrow: dayInfo(days, shiftKey(todayKey, 1)),
-    dayAfterTomorrow: dayInfo(days, shiftKey(todayKey, 2)),
-    next: nextHoliday(days, todayKey),
+    yesterday: dayInfo(published.yesterday),
+    today: dayInfo(published.today),
+    tomorrow: dayInfo(published.tomorrow),
+    dayAfterTomorrow: dayInfo(published.dayAfterTomorrow),
+    next: nextHoliday(published.next, todayKey),
     unmatchedExcludes: unmatchedExcludes(raws, { ...config, excludeHolidays: [...excludes] }, years),
   };
 }
@@ -305,35 +306,25 @@ function collectCountryWideNames(country: string, years: number[]): Map<string, 
 }
 
 /**
- * What a day channel publishes for a calendar key.
+ * What a day channel publishes.
  *
- * @param days the day list
- * @param key the calendar key
+ * @param day the holiday on that day, undefined when it is none
  * @returns the day's name and flag
  */
-function dayInfo(days: Map<string, HolidayDay>, key: string): DayInfo {
-  const h = days.get(key);
-  return h ? { name: h.name, isHoliday: true } : { ...EMPTY_DAY };
+function dayInfo(day: HolidayDay | undefined): DayInfo {
+  return day ? { name: day.name, isHoliday: true } : { ...EMPTY_DAY };
 }
 
 /**
- * The next holiday DAY after today. A multi-day holiday running today counts with its next day too —
- * nothing is skipped (krobi 2026-10-02): RU on 3 January gives "New Year Holiday" on 4 January, in
- * 1 day.
+ * What the `next` channel publishes.
  *
- * @param days the day list
+ * @param day the next holiday day, undefined when none lies ahead
  * @param todayKey today's calendar key
- * @returns the next holiday day, or the empty result when none lies ahead
+ * @returns the day with its date and the days until it, or the empty result
  */
-function nextHoliday(days: Map<string, HolidayDay>, todayKey: string): NextHoliday {
-  let nearest: HolidayDay | undefined;
-  for (const [dateKey, h] of days) {
-    if (dateKey > todayKey && (!nearest || dateKey < nearest.date)) {
-      nearest = h;
-    }
-  }
-  if (!nearest) {
+function nextHoliday(day: HolidayDay | undefined, todayKey: string): NextHoliday {
+  if (!day) {
     return { ...EMPTY_DAY, date: "", daysUntil: 0 };
   }
-  return { name: nearest.name, isHoliday: true, date: nearest.date, daysUntil: daysBetween(todayKey, nearest.date) };
+  return { ...dayInfo(day), date: day.date, daysUntil: daysBetween(todayKey, day.date) };
 }

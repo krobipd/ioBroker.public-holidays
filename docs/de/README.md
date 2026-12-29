@@ -172,10 +172,11 @@ verliert damit auch den zugehörigen Freitags-Brückentag.
 ### Erkannte Feiertage
 
 Unten auf der Karte steht eine Vorschau der Feiertage, die der Adapter mit den aktuellen
-Einstellungen für dieses Jahr erkennt — inklusive Brückentage und abzüglich der Ausschlüsse. Sie
-entsteht mit denselben Funktionen wie im Adapter und nennt die Feiertage in der
-ioBroker-Systemsprache wie die Datenpunkte, zeigt also den echten späteren Stand. Ist kein Land
-gewählt, zeigt sie das erkannte Systemland.
+Einstellungen für dieses Jahr erkennt — inklusive Brückentage und abzüglich der Ausschlüsse. Rund um
+den Jahreswechsel kommen die Feiertage des Nachbarjahres dazu, die schon in den Datenpunkten stehen
+(etwa der 1. Januar als nächster Feiertag); sie tragen ihr Jahr. Die Vorschau entsteht mit denselben
+Funktionen wie im Adapter und nennt die Feiertage in der ioBroker-Systemsprache wie die Datenpunkte,
+zeigt also den echten späteren Stand. Ist kein Land gewählt, zeigt sie das erkannte Systemland.
 
 ## Datenpunkte
 

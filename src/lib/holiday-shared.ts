@@ -804,6 +804,38 @@ export function buildScopeDays(
   return { days, raws, years, excludes };
 }
 
+/** The holidays among the days the adapter publishes on one day, by channel; undefined for a day that is none. */
+export type PublishedDays = Record<
+  "yesterday" | "today" | "tomorrow" | "dayAfterTomorrow" | "next",
+  HolidayDay | undefined
+>;
+
+/**
+ * Which days of a day list the adapter publishes today — the runtime writes them, the card's preview
+ * shows them even when they lie in another year. `next` is the next holiday DAY after today: a
+ * multi-day holiday running today counts with its next day too — nothing is skipped (krobi
+ * 2026-10-02): RU on 3 January gives "New Year Holiday" on 4 January.
+ *
+ * @param days the day list ({@link buildScopeDays})
+ * @param todayKey today's calendar key
+ * @returns the holidays among them
+ */
+export function publishedDays(days: ReadonlyMap<string, HolidayDay>, todayKey: string): PublishedDays {
+  let next: HolidayDay | undefined;
+  for (const day of days.values()) {
+    if (day.date > todayKey && (!next || day.date < next.date)) {
+      next = day;
+    }
+  }
+  return {
+    yesterday: days.get(shiftKey(todayKey, -1)),
+    today: days.get(todayKey),
+    tomorrow: days.get(shiftKey(todayKey, 1)),
+    dayAfterTomorrow: days.get(shiftKey(todayKey, 2)),
+    next,
+  };
+}
+
 // --- dates for people ----------------------------------------------------------------------------
 
 /**

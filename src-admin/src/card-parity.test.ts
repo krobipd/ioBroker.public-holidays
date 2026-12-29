@@ -34,17 +34,17 @@ const scope = (over: Partial<PreviewScope>): PreviewScope => ({
 });
 
 /**
- * The card's preview of a scope in a year, in a system language.
+ * The card's preview of a scope, in a system language.
  *
  * @param over the scope fields that differ
  * @param systemLanguage the ioBroker system language
- * @param referenceYear the year shown
+ * @param today the day on which the card is opened
  */
 const preview = (
   over: Partial<PreviewScope>,
   systemLanguage: string,
-  referenceYear = 2026,
-): ReturnType<typeof buildPreviewHolidays> => buildPreviewHolidays(scope(over), { systemLanguage, referenceYear });
+  today = "2026-07-01",
+): ReturnType<typeof buildPreviewHolidays> => buildPreviewHolidays(scope(over), { systemLanguage, today });
 
 /**
  * The card's exclude list of a scope in 2026.
@@ -84,7 +84,7 @@ function runtimeYear(cfg: AdapterConfig, systemLanguage: string, year: number): 
 describe("the card's preview is what the runtime publishes, day by day", () => {
   it("an exclude whose rule a data update rewrote is gone on both sides (HU 24 December)", { timeout: 30000 }, () => {
     const cfg = makeConfig({ country: "HU", holidayTypes: ["public"], excludeHolidays: ["12-24"] });
-    const card = preview({ country: "HU", types: ["public"], excludeHolidays: ["12-24"] }, "en", 2027);
+    const card = preview({ country: "HU", types: ["public"], excludeHolidays: ["12-24"] }, "en", "2027-07-01");
     expect(card.map(p => p.date)).not.toContain("2027-12-24");
     expect(card.map(p => p.date)).toEqual([...runtimeYear(cfg, "en", 2027).keys()].sort());
   });
@@ -102,7 +102,7 @@ describe("the card's preview is what the runtime publishes, day by day", () => {
       { timeout: 30000 },
       () => {
         const cfg = makeConfig({ country, state, holidayTypes: ALL_TYPES, includeBridgeDays: true });
-        const card = preview({ country, state, includeBridgeDays: true }, lang, year);
+        const card = preview({ country, state, includeBridgeDays: true }, lang, `${year}-07-01`);
         const runtime = runtimeYear(cfg, lang, year);
         expect(card.map(p => p.date)).toEqual([...runtime.keys()].sort());
         for (const p of card) {
@@ -113,6 +113,36 @@ describe("the card's preview is what the runtime publishes, day by day", () => {
       },
     );
   }
+});
+
+describe("around New Year the preview carries every day the runtime publishes", () => {
+  // DE has a bank holiday on New Year's Eve, RU several days in January, TH New Year's Eve as a public holiday.
+  it.each([
+    ["DE", 2026],
+    ["RU", 2025],
+    ["TH", 2026],
+  ])("%s, 25 December %i to 8 January", { timeout: 30000 }, (country, lastYear) => {
+    const cfg = makeConfig({ country, holidayTypes: ["public", "bank"], includeBridgeDays: true });
+    const hd = createHolidaysInstance(cfg);
+    hd.setLanguages(pickHolidayLanguages("en", hd.getLanguages()));
+    const years = new Map([lastYear, lastYear + 1].map(y => [y, [...runtimeYear(cfg, "en", y).keys()]]));
+    for (let k = 0; k < 15; k++) {
+      const now = new Date(lastYear, 11, 25 + k, 0, 0, 30);
+      const { yesterday, today, tomorrow, dayAfterTomorrow, next } = computeHolidays(hd, cfg, {
+        referenceDate: now,
+        systemLanguage: "en",
+      });
+      const around = [yesterday, today, tomorrow, dayAfterTomorrow].flatMap((day, i) =>
+        day.isHoliday ? [toDateKey(new Date(lastYear, 11, 25 + k + i - 1))] : [],
+      );
+      const published = [...around, next.date];
+      const card = preview({ country, types: ["public", "bank"], includeBridgeDays: true }, "en", toDateKey(now));
+      expect(
+        card.map(p => p.date),
+        toDateKey(now),
+      ).toEqual([...new Set([...years.get(now.getFullYear())!, ...published])].sort());
+    }
+  });
 });
 
 describe("preview entries", () => {
@@ -135,7 +165,7 @@ describe("preview entries", () => {
 });
 
 describe("preview window and year boundary (audit K2)", () => {
-  it("AT 2026, all types: nothing outside 2026, no bridge day on New Year's Day 2027", () => {
+  it("AT in the middle of 2026, all types: nothing outside 2026, no bridge day on New Year's Day 2027", () => {
     const card = preview({ country: "AT", includeBridgeDays: true }, "de");
     expect(card.every(p => p.date.startsWith("2026"))).toBe(true);
     expect(card.some(p => p.type === "bridge" && p.date.endsWith("-01-01"))).toBe(false);

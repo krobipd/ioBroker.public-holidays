@@ -102,7 +102,7 @@ const at2026 = (
   makeHolidays?: (c: string, s: string, r: string) => Holidays,
 ): Parameters<typeof buildPreviewHolidays>[1] => ({
   systemLanguage: "en",
-  referenceYear: 2026,
+  today: "2026-07-01",
   makeHolidays,
 });
 

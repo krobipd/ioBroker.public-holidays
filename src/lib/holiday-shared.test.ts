@@ -12,6 +12,7 @@ import {
   HOLIDAY_TYPES,
   isLoadableScopeKey,
   isSubstituteId,
+  publishedDays,
   readStringArray,
   readTrimmed,
   sameCode,
@@ -265,6 +266,40 @@ describe("buildScopeDays — the window both sides build the days over", () => {
     const opts = { types: ["public"], excludes: [], country: "DE", bridgeName: "Brückentag" };
     expect(buildScopeDays(source, 2026, { ...opts, bridgeDays: false }).days.has("2026-05-15")).toBe(false);
     expect(buildScopeDays(source, 2026, { ...opts, bridgeDays: true }).days.get("2026-05-15")?.name).toBe("Brückentag");
+  });
+});
+
+describe("publishedDays — what the runtime publishes today, and the preview shows of another year", () => {
+  /**
+   * A day list of the given dates, in the order given.
+   *
+   * @param dates the calendar keys
+   */
+  const list = (...dates: string[]): Parameters<typeof publishedDays>[0] =>
+    new Map(
+      dates.map(date => [
+        date,
+        { date, name: date, type: "public", id: date, occurrence: `${date}@${date}`, fullDay: true },
+      ]),
+    );
+
+  it("names the holidays from yesterday to the day after tomorrow and the next one, across the year", () => {
+    const days = list("2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02");
+    const dates = Object.entries(publishedDays(days, "2026-12-31")).map(([channel, day]) => [channel, day?.date]);
+    expect(Object.fromEntries(dates)).toEqual({
+      yesterday: "2026-12-30",
+      today: "2026-12-31",
+      tomorrow: "2027-01-01",
+      dayAfterTomorrow: "2027-01-02",
+      next: "2027-01-01",
+    });
+  });
+
+  it("leaves out a day that is no holiday; next is the nearest one, whatever the order of the list", () => {
+    const { next, ...around } = publishedDays(list("2027-04-05", "2026-01-01", "2027-01-01"), "2026-06-10");
+    expect(next?.date).toBe("2027-01-01");
+    expect(Object.values(around)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(publishedDays(list("2026-06-10"), "2026-06-10").next).toBeUndefined();
   });
 });
 
