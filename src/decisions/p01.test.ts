@@ -51,7 +51,7 @@ function lowestNode(pkg: Locked): number {
  * @returns version → its `engines.node`, "" for none
  */
 function releases(): Record<string, string> {
-  return readJson("date-holidays-releases.json") as Record<string, string>;
+  return readJson("scripts/date-holidays-releases.json") as Record<string, string>;
 }
 
 describe("P-01 the calendar library travels inside the adapter package", () => {

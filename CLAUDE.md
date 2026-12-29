@@ -65,7 +65,7 @@ src-admin/                    → Admin-8-Karte (Module-Federation-Remote, guiAp
                                 Logik auf holiday-shared) + scoped-holidays.ts (eine Gebiets-Konstruktion)
 admin/custom/                 → gebauter Karten-Bau, git-getrackt (`npm run build:admin`)
 scripts/check-date-holidays.mjs → Entwickler-Werkzeug `npm run update:date-holidays` (neueste Fassung für den Node-Boden: Wurzel + Karten-Pin + gleiche Unterpakete + Test + Neubau); die Fassung wählt `src/lib/date-holidays-version.ts` (`newestRunningOn`, IMPORT-FREI, auch der Wächter zu P-01 fragt sie, der Lauf nicht)
-date-holidays-releases.json   → alle Freigaben von date-holidays mit ihrem `engines.node`, geführt vom Werkzeug darüber; eine neuere als `verified` in upstream.json hält es an; der Wächter zu P-01 prüft daran die ausgelieferte Fassung ohne Netz
+scripts/date-holidays-releases.json → alle Freigaben von date-holidays mit ihrem `engines.node`, geführt vom Werkzeug darüber; eine neuere als `verified` in upstream.json hält es an; der Wächter zu P-01 prüft daran die ausgelieferte Fassung ohne Netz
 test/date-holidays-tree.mjs → die Pakete, mit denen date-holidays rechnet, aus einer Lock-Datei (Werkzeug und Wächter)
 ```
 
