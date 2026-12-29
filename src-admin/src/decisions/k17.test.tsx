@@ -16,34 +16,21 @@ vi.mock("date-holidays", () => {
         .map(area => area.slice(path.length))
         .map(code => [code, `Area ${code}`]),
     );
-  class Holidays {
-    private readonly known: boolean;
-    constructor(country = "") {
-      this.known = AREAS.includes(country.toUpperCase());
-    }
-    getCountries(): Record<string, string> {
-      return below("");
-    }
-    getStates(country: string): Record<string, string> {
-      return below(`${country}/`);
-    }
-    getRegions(country: string, state: string): Record<string, string> {
-      return below(`${country}/${state}/`);
-    }
-    getLanguages(): string[] {
-      return ["en"];
-    }
-    setLanguages(): void {}
-    getTimezones(): string[] {
-      return [];
-    }
-    getRules(): object[] {
-      return this.known ? [{ rule: "01-01" }] : [];
-    }
-    getHolidays(year: number): object[] {
-      const day = { date: `${year}-01-01 00:00:00`, start: new Date(year, 0, 1), end: new Date(year, 0, 2) };
-      return this.known ? [{ name: "New Year", rule: "01-01", type: "public", ...day }] : [];
-    }
+  function Holidays(country = ""): object {
+    const known = AREAS.includes(country.toUpperCase());
+    return {
+      getCountries: () => below(""),
+      getStates: (of: string) => below(`${of}/`),
+      getRegions: (of: string, state: string) => below(`${of}/${state}/`),
+      getLanguages: () => ["en"],
+      setLanguages: () => {},
+      getTimezones: () => [],
+      getRules: () => (known ? [{ rule: "01-01" }] : []),
+      getHolidays: (year: number) => {
+        const day = { date: `${year}-01-01 00:00:00`, start: new Date(year, 0, 1), end: new Date(year, 0, 2) };
+        return known ? [{ name: "New Year", rule: "01-01", type: "public", ...day }] : [];
+      },
+    };
   }
   return { default: Holidays };
 });
