@@ -17,7 +17,7 @@
 // 2026-12-17, PR #72). Step 4 below runs `npm test` against the new library right after, so an API
 // break shows at once.
 //
-// The releases npm lists stand with their `engines.node` in scripts/date-holidays-releases.json, checked in so that
+// The releases npm lists stand with their `engines.node` in src/lib/date-holidays-releases.json, checked in so that
 // the guard of sealed decision P-01 judges the choice without a network. This tool keeps the list; a
 // release newer than the one `upstream.json` names as reviewed (`verified`) stops it before anything changes.
 //
@@ -71,7 +71,7 @@ if (adapterMajor === undefined) {
   );
   process.exit(1);
 }
-const listPath = fileURLToPath(new URL("./date-holidays-releases.json", import.meta.url));
+const listPath = fileURLToPath(new URL("../src/lib/date-holidays-releases.json", import.meta.url));
 const listed = readFileSync(listPath, "utf8");
 let releases;
 try {
@@ -101,7 +101,7 @@ if (releases) {
   if (list !== listed) {
     writeFileSync(listPath, list);
     console.log(
-      "✓ scripts/date-holidays-releases.json updated — 'git add scripts/date-holidays-releases.json' before commit.",
+      "✓ src/lib/date-holidays-releases.json updated — 'git add src/lib/date-holidays-releases.json' before commit.",
     );
   }
   latest = newestRunningOn(

@@ -68,7 +68,7 @@ describe("date-holidays currency", () => {
 
   it("the list of releases names the Node.js version the shipped one declares", () => {
     const { packages } = json("package-lock.json") as { packages: Record<string, { engines?: { node?: string } }> };
-    const releases = json("scripts/date-holidays-releases.json") as Record<string, string>;
+    const releases = json("src/lib/date-holidays-releases.json") as Record<string, string>;
     expect(releases[installed ?? ""]).toBe(packages["node_modules/date-holidays"].engines?.node ?? "");
   });
 
