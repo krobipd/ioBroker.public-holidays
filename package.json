@@ -95,6 +95,7 @@
   },
   "overrides": {
     "serialize-javascript": ">=7.0.5",
-    "esbuild": ">=0.25.0"
+    "esbuild": ">=0.25.0",
+    "node-forge": ">=1.5.0"
   }
 }
