@@ -13,15 +13,21 @@ interface Call {
 }
 type Build = (source: unknown, year: number, options: Call["options"]) => { days: Call["days"] };
 
-/** What the shared builder was asked for and what it answered, call by call. */
+/** What the shared builder was asked for and what the card got from it, call by call. */
 const calls = vi.hoisted(() => [] as Call[]);
 
 vi.mock("../../../src/lib/holiday-shared.js", async importOriginal => {
   const shared = await importOriginal<{ buildScopeDays: Build }>();
   const buildScopeDays: Build = (source, year, options) => {
     const result = shared.buildScopeDays(source, year, options);
-    calls.push({ options, days: result.days });
-    return result;
+    // An entry may leave out its year. So that it still says which day it shows, every holiday carries its year in its
+    // name; a bridge day is named by the card, and none falls on the same day and month as another one.
+    const days: Call["days"] = new Map();
+    for (const [date, day] of result.days) {
+      days.set(date, day.type === "bridge" ? day : { ...day, name: `${day.name} ${date.slice(0, 4)}` });
+    }
+    calls.push({ options, days });
+    return { ...result, days };
   };
   return { ...shared, buildScopeDays };
 });
@@ -173,24 +179,6 @@ function shows(entry: string, day: Day): boolean {
 }
 
 /**
- * The gapless pieces of the days the entries can stand for one for one, wherever a piece begins and ends, the oldest or
- * the newest day first. The order has to count: an entry may leave out its year, and read in any order a year without
- * 3 October is also the piece from 24 December to Whit Monday.
- *
- * @param entries the texts of the entries, as they stand in the preview
- * @param days the days, in date order
- * @returns each piece that fits; none when a day is missing between the entries or stands twice
- */
-function pieces(entries: string[], days: Day[]): Day[][] {
-  const starts = Array.from({ length: Math.max(0, days.length - entries.length + 1) }, (_, from) => from);
-  return [entries, entries.toReversed()].flatMap(shown =>
-    starts
-      .map(from => days.slice(from, from + shown.length))
-      .filter(piece => shown.every((entry, i) => shows(entry, piece[i]))),
-  );
-}
-
-/**
  * The days on which the card is opened, each with the days from yesterday to the day after tomorrow: Ascension Day 2026,
  * a Thursday with its bridge day after it, and New Year's Eve, a bank holiday whose next holiday is in another year.
  */
@@ -217,9 +205,10 @@ function publishedDays(days: Day[], today: Today): Day[] {
  * Opens the card on a day.
  *
  * @param today the day
- * @returns the texts of the preview's entries and the days the shared builder answered for the settings
+ * @returns the days the shared builder answered for the settings, in date order, and the preview's entries as they stand
+ *   there, each with the one of these days it shows
  */
-async function preview(today: Today): Promise<{ entries: string[]; built: Day[] }> {
+async function preview(today: Today): Promise<{ built: Day[]; entries: { text: string; day?: Day }[] }> {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(`${today}T12:00:00`));
   const { el } = await mount({ calendars: [{ ...CALENDAR, ...SETTINGS }] });
@@ -227,13 +216,18 @@ async function preview(today: Today): Promise<{ entries: string[]; built: Day[] 
     l => l.getAttribute("aria-label") === en.ph_hc_preview_title,
   );
   need(list, "the card shows its preview");
-  const entries = Array.from(list.querySelectorAll('[role="listitem"]')).map(e => e.textContent ?? "");
   const built = builtDays();
+  const entries = Array.from(list.querySelectorAll('[role="listitem"]')).map(item => {
+    const text = item.textContent ?? "";
+    const days = built.filter(day => shows(text, day));
+    need(days.length <= 1, `"${text}" shows one day only`);
+    return { text, day: days[0] };
+  });
   need(built.length + entries.length > 0, "the calendar has holidays");
-  return { entries, built };
+  return { built, entries };
 }
 
-// Which period the preview covers is open: the rule names none.
+// Which period the preview covers and in which order its entries stand is open: the rule names neither.
 describe("K3 the card previews the day list of the shared builder", () => {
   it("K3: the builder computes with the calendar's settings", async () => {
     await mount({ calendars: [{ ...CALENDAR, ...SETTINGS }] });
@@ -243,25 +237,26 @@ describe("K3 the card previews the day list of the shared builder", () => {
   it.each(TODAYS)(
     "K3: every entry of the preview is a day the builder answers for these settings (%s)",
     async today => {
-      const { entries, built } = await preview(today);
-      expect(entries.filter(entry => !built.some(day => shows(entry, day)))).toEqual([]);
+      const { entries } = await preview(today);
+      expect(entries.filter(entry => !entry.day)).toEqual([]);
     },
   );
 
-  it.each(TODAYS)(
-    "K3: between the entries no day of the builder is missing, and none stands twice (%s)",
-    async today => {
-      const { entries, built } = await preview(today);
-      const known = entries.filter(entry => built.some(day => shows(entry, day)));
-      expect(pieces(known, built)).not.toEqual([]);
-    },
-  );
+  it.each(TODAYS)("K3: no day stands twice in the preview (%s)", async today => {
+    const { entries } = await preview(today);
+    const dates = entries.flatMap(entry => entry.day?.date ?? []);
+    expect(dates.filter((date, i) => dates.indexOf(date) !== i)).toEqual([]);
+  });
 
-  // An entry without its year can stand for a day of another year: the piece as a whole says which days it shows.
+  it.each(TODAYS)("K3: no day of the builder is missing between the days of the preview (%s)", async today => {
+    const { built, entries } = await preview(today);
+    const shown = built.filter(day => entries.some(entry => entry.day === day));
+    const between = built.slice(built.indexOf(shown[0]), built.indexOf(shown[shown.length - 1]) + 1);
+    expect(between.filter(day => !shown.includes(day))).toEqual([]);
+  });
+
   it.each(TODAYS)("K3: the holidays the adapter publishes today stand in the preview (%s)", async today => {
-    const { entries, built } = await preview(today);
-    const known = entries.filter(entry => built.some(day => shows(entry, day)));
-    const published = publishedDays(built, today);
-    expect(pieces(known, built).some(piece => published.every(day => piece.includes(day)))).toBe(true);
+    const { built, entries } = await preview(today);
+    expect(publishedDays(built, today).filter(day => !entries.some(entry => entry.day === day))).toEqual([]);
   });
 });
