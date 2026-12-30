@@ -39,7 +39,7 @@ For details and how to disable it, see the [Sentry plugin documentation](https:/
 ## Requirements
 
 - ioBroker js-controller >= 8.0.2
-- ioBroker Admin >= 8.3.27 (the settings card is an Admin-8 component)
+- ioBroker Admin >= 8.3.31 (the settings card is an Admin-8 component)
 - Node.js >= 22
 
 ## Configuration
@@ -158,18 +158,18 @@ Holidays that last several days (New Year holidays in Russia, Chuseok, Tết, Ei
 
 - New: Several calendars in one instance, each with its own country, state, region and holiday types — e.g. Germany Bavaria schools beside Austria banks.
 - Changed: Each calendar has its own folder now. Example: public-holidays.0.today.isHoliday → public-holidays.0.de-by-public.today.isHoliday. Adjust paths in scripts and VIS.
-- New: The folder of a calendar can have a name of your own. It always stays; empty the field and the adapter builds the name again.
+- New: The folder of a calendar can have a name of your own.
 - Changed: English holiday names use the typographic apostrophe (New Year’s Day instead of New Year's Day) — check scripts that compare names.
 - Changed: Holidays carry the country's own names — "Christtag" and "Stefanitag" in Austria, "Stephanstag" in Switzerland, "Labor Day" in the US.
-- Changed: Requires js-controller 8.0.2 and Admin 8.3.27, the current stable.
-- Improved: An update or a changed calendar ID moves the datapoints into the new folder — values, recordings, rooms and functions stay with them.
+- Changed: Requires js-controller 8.0.2 and Admin 8.3.31, the current stable.
+- Improved: Existing recordings continue after the update and after a folder is renamed.
 - Changed: If you record with the sql adapter, restart it once after the update.
 - New: Two settings decide what happens to a recorded datapoint when its calendar is deleted.
 - Improved: A calendar list in the settings that cannot be read now shows a notification in the admin.
 - Improved: An excluded holiday stays excluded when newer holiday data only changes the rule behind it.
-- Changed: New holiday data now comes with an adapter update only, so the preview in the settings always matches the datapoints.
+- Changed: New holiday data now comes with an adapter update only.
 - Improved: Holiday data of date-holidays 3.40.1 — e.g. the Cook Islands' islands and Timaru and Buller in New Zealand now get their own holidays.
-- Changed: The holiday type "School holidays" is now called "Days off school" — days on which schools are closed, e.g. the Day of Repentance in Bavaria. Its days stay the same.
+- Changed: The holiday type "School holidays" is now called "Days off school".
 - Fixed: Around New Year the preview in the settings also shows the holidays of the neighbouring year that the datapoints already carry.
 
 ### 0.20.0 (2026-10-02) — stable
