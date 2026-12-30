@@ -2,6 +2,7 @@ import Holidays from "date-holidays";
 import type { AdapterConfig, ComputedHolidays, DayInfo, NextHoliday } from "./types";
 import {
   buildScopeDays,
+  countryAreas,
   daysBetween,
   excludeKey,
   type HolidayDay,
@@ -286,15 +287,10 @@ function collectNames(
  */
 function collectCountryWideNames(country: string, years: number[]): Map<string, Set<string>> {
   const ids = new Map<string, Set<string>>();
-  const base = new Holidays();
-  const add = (instance: Holidays): void => void collectNames(instance, years, ids);
-
-  add(new Holidays(country));
-  for (const st of Object.keys(base.getStates(country) ?? {})) {
-    add(new Holidays(country, st));
-    for (const rg of Object.keys(base.getRegions(country, st) ?? {})) {
-      add(new Holidays(country, st, rg));
-    }
+  const base = new Holidays(country);
+  collectNames(base, years, ids);
+  for (const { state, region } of countryAreas(base, country)) {
+    collectNames(new Holidays(country, state, region), years, ids);
   }
   return ids;
 }

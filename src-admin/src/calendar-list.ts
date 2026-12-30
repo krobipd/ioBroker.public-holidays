@@ -3,8 +3,8 @@ import {
   CALENDAR_LIST_KEY,
   calendarSlug,
   type CalendarScope,
-  enabledTypeKeys,
   type FolderMove,
+  type FolderPlan,
   FORMER_IDS_KEY,
   formerIds,
   freshCalendarFields,
@@ -13,8 +13,9 @@ import {
   isCalendarId,
   listDamage,
   planFolders,
-  sharesRecording,
+  readScope,
   readTrimmed,
+  sharesRecording,
   standardIdOf,
   standardNameOf,
   takenIds,
@@ -52,14 +53,8 @@ export interface NamingContext {
  * @returns its scope
  */
 export function scopeOf(cal: CalendarRecord, ctx: NamingContext): CalendarScope {
-  const stored = readTrimmed(cal, "country");
-  return {
-    country: stored ? resolveCountryName(stored, ctx.supported).code || stored : "",
-    systemCountry: ctx.systemCountry,
-    state: readTrimmed(cal, "state"),
-    region: readTrimmed(cal, "region"),
-    types: enabledTypeKeys(flag => cal[flag]),
-  };
+  const scope = readScope(cal, stored => resolveCountryName(stored, ctx.supported).code);
+  return { ...scope, systemCountry: ctx.systemCountry };
 }
 
 /**
@@ -443,14 +438,6 @@ export function idProblem(list: readonly CalendarRecord[], index: number): IdPro
 /** A folder that moves on saving — the run's move (holiday-shared.ts). */
 export type { FolderMove };
 
-/** A folder that goes with its calendar on saving. */
-export interface FolderRemoval {
-  /** The folder id. */
-  id: string;
-  /** The calendar's name as saved. */
-  name: string;
-}
-
 /**
  * What saving changes in the object tree, by the rule the run applies (`planFolders`): each saved
  * calendar's folder follows its uid — it moves to the calendar's new id, or goes with a deleted
@@ -460,20 +447,12 @@ export interface FolderRemoval {
  *
  * @param original the calendars as saved
  * @param list the calendars as edited
- * @returns the moves and removals
+ * @returns the moves and the ids of the folders that go
  */
-export function treeChanges(
-  original: readonly CalendarRecord[],
-  list: readonly CalendarRecord[],
-): { moves: FolderMove[]; removals: FolderRemoval[] } {
+export function treeChanges(original: readonly CalendarRecord[], list: readonly CalendarRecord[]): FolderPlan {
   const folders = treeCalendars(original)
     .filter(c => c.usable)
     .map(({ id, uid, former }) => ({ id, uid, former }));
   const { moves, removals } = planFolders(folders, treeCalendars(list));
-  return {
-    moves,
-    removals: removals
-      .filter(id => !sharesRecording(id, folders, removals))
-      .map(id => ({ id, name: readTrimmed(original.find(c => c.id === id) ?? {}, "name") })),
-  };
+  return { moves, removals: removals.filter(id => !sharesRecording(id, folders, removals)) };
 }

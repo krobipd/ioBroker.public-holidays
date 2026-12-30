@@ -64,14 +64,6 @@ export interface NoPlace {
 /** What became of a calendar's datapoints. */
 export type CalendarHome = CalendarPlace | NoPlace;
 
-/** What a pass did — a removal makes the run wait for the removal's report line. */
-export interface TreeChanges {
-  /** Where each published calendar lives, in the order of the folders handed in. */
-  homes: CalendarHome[];
-  /** Folders and channels of 0.20.x removed with their calendar. */
-  removed: string[];
-}
-
 /** The minimum of an object the pass reads. */
 interface StoredObject {
   type?: unknown;
@@ -236,7 +228,7 @@ function folderHome(
  * @param folders the folders of the calendars the run publishes
  * @param open the moves that are still open ({@link openMoves})
  * @param damaged whether the list is damaged (`listDamage`)
- * @returns where each of these calendars lives and what was removed
+ * @returns where each of these calendars lives, in the order of `folders`
  */
 export async function reconcileCalendarTree(
   adapter: DatapointMoveAdapter,
@@ -245,9 +237,8 @@ export async function reconcileCalendarTree(
   folders: readonly CalendarFolder[],
   open: readonly OpenPlace[],
   damaged = false,
-): Promise<TreeChanges> {
+): Promise<CalendarHome[]> {
   const ns = adapter.namespace;
-  const removed: string[] = [];
   const all = calendarFolders(known, ns);
   const plan = planFolders(
     all.filter(f => !touchesOpen(open, f.id)),
@@ -260,7 +251,6 @@ export async function reconcileCalendarTree(
       continue;
     }
     await known.remove(id, { recursive: true });
-    removed.push(id);
   }
   const going = plan.moves.filter(m => !touchesOpen(open, m.to));
   for (const { uid, from } of going) {
@@ -297,10 +287,9 @@ export async function reconcileCalendarTree(
   if (!damaged && !calendars.some(c => c.uid === FIRST_CALENDAR_UID)) {
     for (const ch of legacyChannels(known, ns).filter(id => !touchesOpen(open, id))) {
       await known.remove(ch, { recursive: true });
-      removed.push(ch);
     }
   }
-  return { homes, removed };
+  return homes;
 }
 
 /**

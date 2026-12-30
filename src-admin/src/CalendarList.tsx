@@ -21,9 +21,7 @@ import ErrorIcon from "@mui/icons-material/Error";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { I18n } from "@iobroker/gui-components";
 
-import Holidays from "date-holidays";
 import { calendarSlug, hasOwnId, listDamage, readCalendarList } from "../../src/lib/holiday-shared.js";
-import { resolveCountryName } from "../../src/lib/country-codes.js";
 import {
   addCalendar,
   type CalendarRecord,
@@ -32,7 +30,6 @@ import {
   type FolderMove,
   idProblem,
   moveCalendar,
-  type NamingContext,
   patchCalendar,
   rebuildCalendarId,
   removeCalendar,
@@ -42,30 +39,8 @@ import {
   treeChanges,
 } from "./calendar-list";
 import { HolidayPanel } from "./HolidayPanel";
+import { namingContext } from "./naming-context";
 import type { Translate } from "./Tiers";
-
-/** The card's date-holidays — the area names of the standard name and id. */
-const HOLIDAYS = new Holidays();
-
-/** The codes the card's date-holidays has data for — the set country resolution checks against. */
-const SUPPORTED_COUNTRIES = new Set(Object.keys(HOLIDAYS.getCountries()));
-
-/**
- * What the standard name and id are built from — the same system country, language and data the
- * runtime takes.
- *
- * @param systemCountry `system.config.common.country` — a country NAME from one of the two admin lists
- * @param systemLanguage `system.config.common.language`
- * @returns the naming context
- */
-export function namingContext(systemCountry: string, systemLanguage: string): NamingContext {
-  return {
-    systemCountry: systemCountry ? resolveCountryName(systemCountry, SUPPORTED_COUNTRIES).code : "",
-    language: systemLanguage,
-    source: HOLIDAYS,
-    supported: SUPPORTED_COUNTRIES,
-  };
-}
 
 /**
  * A text field with its own draft: the admin feeds `props.data` back asynchronously, so a purely
@@ -475,81 +450,6 @@ export function CalendarList(props: CalendarListProps): React.JSX.Element {
           </Typography>
         </Box>
       ) : null}
-    </Box>
-  );
-}
-
-/** Props of the box at the end of the page. */
-export interface TreeChangesBoxProps {
-  /** The jsonConfig `native` record. */
-  data: Record<string, unknown>;
-  /** The `native` record as saved. */
-  originalData: Record<string, unknown>;
-  /** The instance namespace. */
-  namespace: string;
-  /** `system.config.common.country`. */
-  systemCountry: string;
-  /** `system.config.common.language`. */
-  systemLanguage: string;
-}
-
-/**
- * The red box right above the Save button: what saving changes in the object tree — every folder
- * that moves and every folder that goes with a deleted calendar. Empty while nothing changes. Which
- * folders a damaged saved list left behind the page cannot know, so it says what happens to them.
- *
- * @param props the native records and the instance
- */
-export function TreeChangesBox(props: TreeChangesBoxProps): React.JSX.Element {
-  const { data, originalData, namespace, systemCountry, systemLanguage } = props;
-  const t: Translate = (key, ...args) => I18n.t(key, ...args);
-  const ctx = React.useMemo(() => namingContext(systemCountry, systemLanguage), [systemCountry, systemLanguage]);
-  const original = readCalendarList(originalData) ?? [];
-  const { moves, removals } = treeChanges(original, readCalendarList(data) ?? []);
-  const damaged = listDamage(originalData).length > 0;
-  if (moves.length === 0 && removals.length === 0 && !damaged) {
-    return <Box data-testid="tree-changes-none" />;
-  }
-  return (
-    <Box
-      sx={{ p: 1.5, border: 1, borderColor: "error.main", borderRadius: 1, maxWidth: 760 }}
-      data-testid="tree-changes"
-    >
-      <Typography
-        variant="subtitle2"
-        color="error.main"
-      >
-        {t("ph_tree_title")}
-      </Typography>
-      {damaged ? <Typography variant="body2">{t("ph_tree_damaged")}</Typography> : null}
-      {moves.map(m => (
-        <Typography
-          key={`m-${m.uid}`}
-          variant="body2"
-          sx={{ wordBreak: "break-all" }}
-        >
-          {t("ph_tree_moves", `${namespace}.${m.from}`, `${namespace}.${m.to}`)}
-        </Typography>
-      ))}
-      {removals.map(r => {
-        const saved = original.find(c => c.id === r.id) ?? {};
-        return (
-          <Typography
-            key={`r-${r.id}`}
-            variant="body2"
-            sx={{ wordBreak: "break-all" }}
-          >
-            {t("ph_tree_deleted", `${namespace}.${r.id}`, r.name || displayName(saved, ctx))}
-          </Typography>
-        );
-      })}
-      <Typography
-        variant="body2"
-        color="text.secondary"
-        sx={{ mt: 0.5 }}
-      >
-        {t("ph_tree_note")}
-      </Typography>
     </Box>
   );
 }

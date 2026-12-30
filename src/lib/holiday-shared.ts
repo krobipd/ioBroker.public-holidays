@@ -113,6 +113,36 @@ export function isLoadableScopeKey(key: string): boolean {
   return key === key.toUpperCase();
 }
 
+/** What a calendar's settings say about where it applies and which holidays it holds. */
+export interface StoredScope {
+  /** The stored country as a code, the stored value verbatim when it does not resolve, "" for none. */
+  country: string;
+  /** The state code, "" for none. */
+  state: string;
+  /** The region code, "" for none. */
+  region: string;
+  /** The enabled holiday types, in priority order. */
+  types: string[];
+}
+
+/**
+ * The scope a calendar's settings hold. A country NAME that found its way into them ("Austria") resolves on
+ * both sides alike; one that does not is kept, so the log and the card can name it.
+ *
+ * @param settings the raw settings of a calendar
+ * @param codeOf the country code of a stored value, "" when it does not resolve — each side asks its own date-holidays
+ * @returns the scope
+ */
+export function readScope(settings: Record<string, unknown>, codeOf: (stored: string) => string): StoredScope {
+  const stored = readTrimmed(settings, "country");
+  return {
+    country: stored ? codeOf(stored) || stored : "",
+    state: readTrimmed(settings, "state"),
+    region: readTrimmed(settings, "region"),
+    types: enabledTypeKeys(flag => settings[flag]),
+  };
+}
+
 /**
  * The stable id of a holiday: its calculation rule, cleaned. Ids are written by the admin card and
  * matched verbatim against the ids the runtime computes, so both sides MUST derive them here.
@@ -566,12 +596,30 @@ export function sameDateIds(id: string, ids: Iterable<string>): string[] {
   return [...ids].filter(other => !isSubstituteId(other) && ruleDate(other) === ruleDate(id));
 }
 
-/** What {@link otherAreaRuleIds} reads of a date-holidays instance. */
-export interface RuleSource {
+/** The states and regions date-holidays has data for. */
+export interface AreaSource {
   /** State code → name. */
   getStates(country: string): Record<string, string> | undefined;
   /** Region code → name. */
   getRegions(country: string, state: string): Record<string, string> | undefined;
+}
+
+/**
+ * Every area below a country: each state and, right after it, each of its regions.
+ *
+ * @param source a date-holidays instance
+ * @param country the country code
+ * @returns the areas; the region is "" for a state as a whole
+ */
+export function countryAreas(source: AreaSource, country: string): { state: string; region: string }[] {
+  return Object.keys(source.getStates(country) ?? {}).flatMap(state => [
+    { state, region: "" },
+    ...Object.keys(source.getRegions(country, state) ?? {}).map(region => ({ state, region })),
+  ]);
+}
+
+/** What {@link otherAreaRuleIds} reads of a date-holidays instance. */
+export interface RuleSource extends AreaSource {
   /** The rules of the instance's scope. */
   getRules(): object[];
 }
@@ -596,12 +644,8 @@ export function otherAreaRuleIds(
     (source.getRules() as { rule?: string }[]).map(r => toHolidayId("", r.rule));
   const base = make(country, "", "");
   const ids = new Set(idsOf(base));
-  const add = (state: string, region: string): void => idsOf(make(country, state, region)).forEach(id => ids.add(id));
-  for (const state of Object.keys(base.getStates(country) ?? {})) {
-    add(state, "");
-    for (const region of Object.keys(base.getRegions(country, state) ?? {})) {
-      add(state, region);
-    }
+  for (const { state, region } of countryAreas(base, country)) {
+    idsOf(make(country, state, region)).forEach(id => ids.add(id));
   }
   idsOf(own).forEach(id => ids.delete(id));
   return ids;

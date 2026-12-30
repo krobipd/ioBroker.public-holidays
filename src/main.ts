@@ -240,11 +240,11 @@ class PublicHolidaysAdapter extends utils.Adapter {
       // first calendar's folder (calendar-tree.ts); the pass says where each calendar lives now. The
       // values are read after the moves, so a moved value that did not change is not written again.
       await cleanupDeprecatedStates(this, known, id => touchesOpen(open, id));
-      const changes = await reconcileCalendarTree(this, known, treeCalendars(list), folders, open, damage.length > 0);
+      const homes = await reconcileCalendarTree(this, known, treeCalendars(list), folders, open, damage.length > 0);
       const stored = await this.getStatesAsync(`${this.namespace}.*`);
 
       const results: Array<{ id: string; computed: ComputedHolidays }> = [];
-      for (const [i, home] of changes.homes.entries()) {
+      for (const [i, home] of homes.entries()) {
         const calendar = calendars[i];
         if ("reason" in home) {
           const position = list.indexOf(calendar.settings) + 1;

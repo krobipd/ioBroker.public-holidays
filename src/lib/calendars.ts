@@ -3,12 +3,12 @@ import { resolveCountry } from "./country";
 import {
   CALENDAR_LIST_KEY,
   type CalendarScope,
-  enabledTypeKeys,
   FIRST_CALENDAR_UID,
   freshCalendarFields,
   hasOwnId,
   isCalendarId,
   readCalendarList,
+  readScope,
   readTrimmed,
   standardIdOf,
   standardNameOf,
@@ -58,18 +58,6 @@ export function hasLegacySettings(native: Record<string, unknown>): boolean {
 }
 
 /**
- * The stored country of a calendar as a code — a name that found its way into the settings ("Austria")
- * resolves like the runtime resolves it; "" when the calendar follows the system country.
- *
- * @param settings the calendar record
- * @returns the code, the stored value verbatim when it does not resolve, or ""
- */
-export function storedCountryCode(settings: Record<string, unknown>): string {
-  const configured = readTrimmed(settings, "country");
-  return configured ? resolveCountry(configured).code || configured : "";
-}
-
-/**
  * Where a calendar applies and which holidays it holds.
  *
  * @param settings the calendar record
@@ -77,13 +65,7 @@ export function storedCountryCode(settings: Record<string, unknown>): string {
  * @returns the scope its standard id and name are built from
  */
 export function calendarScope(settings: Record<string, unknown>, systemCountry: string): CalendarScope {
-  return {
-    country: storedCountryCode(settings),
-    systemCountry,
-    state: readTrimmed(settings, "state"),
-    region: readTrimmed(settings, "region"),
-    types: enabledTypeKeys(flag => settings[flag]),
-  };
+  return { ...readScope(settings, stored => resolveCountry(stored).code), systemCountry };
 }
 
 /**

@@ -60,6 +60,8 @@ src-admin/                    → Admin-8-Karte (Module-Federation-Remote, guiAp
                                 einer handbearbeiteten Liste und ein beschädigter Eintrag sperren Speichern) + TreeChanges.tsx (roter Kasten über
                                 Speichern: was umzieht, was gelöscht wird); CalendarList.tsx (Akkordeon je Kalender:
                                 Name und Ordner als Felder, Umzugshinweis, „Kennung neu bilden“, Knöpfe) +
+                                TreeChangesBox.tsx (der rote Kasten) + naming-context.ts (date-holidays und Länderliste der
+                                Karte, einmal) + mount-props.ts (Systemeinstellungen und Namensraum beider Mounts) +
                                 calendar-list.ts (pure Listenlogik, treeChanges wie der Lauf) + HolidayPanel.tsx (die Karte
                                 eines Kalenders) + Tiers.tsx (die fünf Stufen) + scope-options.ts / exclude-options.ts (pure
                                 Logik auf holiday-shared) + scoped-holidays.ts (eine Gebiets-Konstruktion)

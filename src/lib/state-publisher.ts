@@ -103,72 +103,29 @@ interface TreeObject {
  * root, with the same type, role, unit and default, all read-only. Since the calendars came, the
  * runtime is the one place of this shape (the manifest carries no instance objects any more).
  *
- * The four day channels and their two fields carry no explanation: "Today" / "Holiday name" say
- * everything there is to say. The `next` channel and its fields do — that a holiday falling today
- * is NOT in `next`, that the date stays ISO whatever the display format is, and that `daysUntil`
- * uses 0 for "none found" are all things a user cannot read off the name.
+ * The four day channels carry no explanation: "Today" says everything there is to say. The `next`
+ * channel and every field do — that a holiday falling today is NOT in `next`, that the date stays ISO
+ * whatever the display format is, and that `daysUntil` uses 0 for "none found" are all things a user
+ * cannot read off the name.
  */
 export const CALENDAR_OBJECTS: readonly TreeObject[] = [
-  { rel: "today", type: "channel", name: "today" },
-  {
-    rel: "today.name",
-    type: "state",
-    name: "name",
-    desc: "descDayName",
-    common: { type: "string", role: "text", read: true, write: false, def: "" },
-  },
-  {
-    rel: "today.isHoliday",
-    type: "state",
-    name: "isHoliday",
-    desc: "descDayIsHoliday",
-    common: { type: "boolean", role: "indicator", read: true, write: false, def: false },
-  },
-  { rel: "yesterday", type: "channel", name: "yesterday" },
-  {
-    rel: "yesterday.name",
-    type: "state",
-    name: "name",
-    desc: "descDayName",
-    common: { type: "string", role: "text", read: true, write: false, def: "" },
-  },
-  {
-    rel: "yesterday.isHoliday",
-    type: "state",
-    name: "isHoliday",
-    desc: "descDayIsHoliday",
-    common: { type: "boolean", role: "indicator", read: true, write: false, def: false },
-  },
-  { rel: "tomorrow", type: "channel", name: "tomorrow" },
-  {
-    rel: "tomorrow.name",
-    type: "state",
-    name: "name",
-    desc: "descDayName",
-    common: { type: "string", role: "text", read: true, write: false, def: "" },
-  },
-  {
-    rel: "tomorrow.isHoliday",
-    type: "state",
-    name: "isHoliday",
-    desc: "descDayIsHoliday",
-    common: { type: "boolean", role: "indicator", read: true, write: false, def: false },
-  },
-  { rel: "dayAfterTomorrow", type: "channel", name: "dayAfterTomorrow" },
-  {
-    rel: "dayAfterTomorrow.name",
-    type: "state",
-    name: "name",
-    desc: "descDayName",
-    common: { type: "string", role: "text", read: true, write: false, def: "" },
-  },
-  {
-    rel: "dayAfterTomorrow.isHoliday",
-    type: "state",
-    name: "isHoliday",
-    desc: "descDayIsHoliday",
-    common: { type: "boolean", role: "indicator", read: true, write: false, def: false },
-  },
+  ...DAY_CHANNELS.flatMap((day): TreeObject[] => [
+    { rel: day, type: "channel", name: day },
+    {
+      rel: `${day}.name`,
+      type: "state",
+      name: "name",
+      desc: "descDayName",
+      common: { type: "string", role: "text", read: true, write: false, def: "" },
+    },
+    {
+      rel: `${day}.isHoliday`,
+      type: "state",
+      name: "isHoliday",
+      desc: "descDayIsHoliday",
+      common: { type: "boolean", role: "indicator", read: true, write: false, def: false },
+    },
+  ]),
   { rel: "next", type: "channel", name: "next", desc: "descNext" },
   {
     rel: "next.name",

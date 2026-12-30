@@ -1,5 +1,5 @@
 import { resolveCountry } from "./country";
-import { enabledTypeKeys, readStringArray, readTrimmed } from "./holiday-shared";
+import { readScope, readStringArray, readTrimmed } from "./holiday-shared";
 import type { AdapterConfig } from "./types";
 
 /**
@@ -22,17 +22,17 @@ import type { AdapterConfig } from "./types";
  * @returns the typed config, or null when neither source yields a country
  */
 export function parseConfig(raw: Record<string, unknown>, fallbackCountry = ""): AdapterConfig | null {
-  const configured = configuredCountry(raw);
-  const country = configured ? resolveCountry(configured).code || configured : fallbackCountry;
+  const scope = readScope(raw, stored => resolveCountry(stored).code);
+  const country = scope.country || fallbackCountry;
   if (!country) {
     return null;
   }
 
   return {
     country,
-    state: readTrimmed(raw, "state"),
-    region: readTrimmed(raw, "region"),
-    holidayTypes: enabledTypeKeys(flag => raw[flag]),
+    state: scope.state,
+    region: scope.region,
+    holidayTypes: scope.types,
     excludeHolidays: readStringArray(raw, "excludeHolidays"),
     includeBridgeDays: raw.includeBridgeDays === true,
   };

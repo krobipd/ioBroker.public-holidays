@@ -3,19 +3,12 @@ import React from "react";
 import { Box, Divider } from "@mui/material";
 import { I18n } from "@iobroker/gui-components";
 
-import Holidays from "date-holidays";
 import { buildPreviewHolidays, getCountryOptions, getRegionOptions, getStateOptions } from "./scope-options";
 import { appliedExcludes, buildExcludeOptions, computeInactiveIds, computeOrphanIds } from "./exclude-options";
-import {
-  enabledTypeKeys,
-  HOLIDAY_TYPES,
-  readStringArray,
-  readTrimmed,
-  sameCode,
-  toDateKey,
-} from "../../src/lib/holiday-shared.js";
+import { HOLIDAY_TYPES, readScope, readStringArray, sameCode, toDateKey } from "../../src/lib/holiday-shared.js";
 // The same resolution of the stored system country the runtime applies (both admin lists).
 import { resolveCountryName } from "../../src/lib/country-codes.js";
+import { SUPPORTED_COUNTRIES } from "./naming-context";
 import { BridgeTier, ExcludeTier, LocationTier, PreviewTier, TypesTier } from "./Tiers";
 
 /**
@@ -44,9 +37,6 @@ export interface HolidayPanelProps {
   onChangeMany: (patch: Record<string, unknown>) => void;
 }
 
-/** The codes the card's date-holidays has data for — the set country resolution checks against. */
-const SUPPORTED_COUNTRIES = new Set(Object.keys(new Holidays().getCountries()));
-
 /** Every holiday type — the exclude list validated against all of them. */
 const ALL_TYPES = HOLIDAY_TYPES.map(ht => ht.key);
 
@@ -66,19 +56,15 @@ export function HolidayPanel(props: HolidayPanelProps): React.JSX.Element {
   const today = toDateKey(new Date());
   const year = Number(today.slice(0, 4));
 
-  const storedCountry = readTrimmed(data, "country");
-  const storedState = readTrimmed(data, "state");
-  const region = readTrimmed(data, "region");
-  const storedExcludes = readStringArray(data, "excludeHolidays");
-  const includeBridgeDays = data.includeBridgeDays === true;
-  const enabled = enabledTypeKeys(flag => data[flag]);
-
   // A stored value the runtime resolves ("Germany", "de", " DE") is shown as what it resolves to —
   // and only written back when the user changes it (nothing arms the Save button on its own).
-  const resolvedStored = storedCountry ? resolveCountryName(storedCountry, SUPPORTED_COUNTRIES) : null;
-  const country = resolvedStored?.code || storedCountry;
+  const scope = readScope(data, stored => resolveCountryName(stored, SUPPORTED_COUNTRIES).code);
+  const { country, state: storedState, region, types: enabled } = scope;
+  const storedExcludes = readStringArray(data, "excludeHolidays");
+  const includeBridgeDays = data.includeBridgeDays === true;
+
   // No country chosen: the runtime uses the ioBroker system country — so does the card.
-  const detected = !storedCountry && systemCountry ? resolveCountryName(systemCountry, SUPPORTED_COUNTRIES) : null;
+  const detected = !country && systemCountry ? resolveCountryName(systemCountry, SUPPORTED_COUNTRIES) : null;
   const scopeCountry = country || detected?.code || "";
 
   const countryOptions = React.useMemo(() => getCountryOptions(lang), [lang]);

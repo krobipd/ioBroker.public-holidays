@@ -85,6 +85,8 @@ const SINGLE_SOURCE: Array<{ what: string; marker: RegExp; home?: string }> = [
   { what: "the substitute-id prefix", marker: /"substitutes_"/ },
   { what: "one day in milliseconds", marker: /86400000/ },
   { what: "the calendar-key format", marker: /padStart\(2,\s*"0"\)/ },
+  { what: "the stored country as a code", marker: /\|\|\s*stored\s*:\s*""/ },
+  { what: "the walk over a country's areas", marker: /Object\.keys\(\w+\.getRegions\(/ },
   { what: "the admin wizard's country names", marker: /"Ivory Coast":\s*"CI"/, home: COUNTRY_CODES },
   { what: "the country resolution", marker: /reason:\s*"ambiguous"|"ambiguous"\s*:\s*"no-data"/, home: COUNTRY_CODES },
 ];

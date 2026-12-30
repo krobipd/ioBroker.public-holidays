@@ -368,7 +368,7 @@ describe("treeChanges — what saving changes in the object tree", () => {
   });
 
   it("a deleted calendar takes its folder with it", () => {
-    expect(treeChanges(saved, [saved[0]])).toEqual({ moves: [], removals: [{ id: "two", name: "Two" }] });
+    expect(treeChanges(saved, [saved[0]])).toEqual({ moves: [], removals: ["two"] });
   });
 
   it("a folder whose id another calendar keeps stays — as the run decides it", () => {
@@ -379,7 +379,7 @@ describe("treeChanges — what saving changes in the object tree", () => {
   it("a folder that came from another id goes, unless the new calendar at its id was there, too", () => {
     const moved = [{ ...auto({ uid: "c1", id: "fr", name: "One" }), formerIds: ["de"] }];
     const added = auto({ uid: "c3", id: "fr" });
-    expect(treeChanges(moved, [added])).toEqual({ moves: [], removals: [{ id: "fr", name: "One" }] });
+    expect(treeChanges(moved, [added])).toEqual({ moves: [], removals: ["fr"] });
     expect(treeChanges(moved, [{ ...added, formerIds: ["de"] }]).removals).toEqual([]);
   });
 
@@ -411,7 +411,7 @@ describe("treeChanges — what saving changes in the object tree", () => {
   it("the folder of a deleted calendar goes when the calendar taking its id brings its own", () => {
     expect(treeChanges(saved, [auto({ uid: "c1", id: "two" })])).toEqual({
       moves: [{ uid: "c1", from: "one", to: "two" }],
-      removals: [{ id: "two", name: "Two" }],
+      removals: ["two"],
     });
   });
 

@@ -2,8 +2,8 @@ import type React from "react";
 
 import { ConfigGeneric, type ConfigGenericProps, type ConfigGenericState } from "@iobroker/json-config";
 
-import { TreeChangesBox } from "./CalendarList";
-import { namespaceOf, systemSettingsOf } from "./CalendarsConfig";
+import { namespaceOf, systemSettingsOf } from "./mount-props";
+import { TreeChangesBox } from "./TreeChangesBox";
 
 /**
  * jsonConfig `type: custom` mount at the end of the page, right above the Save button: what saving
