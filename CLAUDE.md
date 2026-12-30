@@ -26,12 +26,20 @@ src/main.ts                   → onReady: Übersetzungen → Einstellungs-Migra
                                 (Löschen, Umziehen) → je Kalender rechnen, Ordner auffrischen, States publizieren → EINE
                                 Zusammenfassung → stop(); ein gescheiterter Start endet über failStart (Code 11 mit
                                 Meldung bei falschen Einstellungen, sonst 6); die zusammengesetzten Logtexte liefert run-messages
-src/lib/holiday-shared.ts     → EINZIGE Quelle für alles, was Runtime UND Karte gleich sehen müssen: native-Leser (Trim),
-                                Typen, Scope-Code-Regeln (sameCode, isLoadableScopeKey), toHolidayId, beats, Abwahl-
-                                Regeln (substituteBases, currentExcludes), Wochenende je Land, Brückentag-Namen, Sprachregel,
-                                Tagesliste über das Drei-Jahres-Fenster (buildScopeDays → buildDayMap → addBridgeDays), welche Tage davon heute publiziert werden (publishedDays), Kalenderschlüssel, Datumsformate, Kalenderliste (Leser, Kennungs-Slug,
-                                Standard-Kennung und -Name), Schaden der Liste (listDamage), belegte Kennungen (takenIds), Ordner-Regel (treeCalendars, planFolders, sharesRecording: was umzieht, was
-                                geht — Lauf und roter Kasten der Karte; ob ein Ziel frei ist, prüft der Umzugs-Master). IMPORT-FREI (landet in zwei Bündeln); Wächter single-source.test.ts
+src/lib/holiday-shared.ts     → der EINE Eingang zu allem, was Runtime UND Karte gleich sehen müssen; er reicht nur die Themen-Dateien
+                                weiter. Beide Seiten importieren ihn, nie eine Themen-Datei (die K3-Wächter hängen an ihm); die
+                                Themen-Dateien importieren nur einander (landen in zwei Bündeln); Wächter single-source.test.ts
+  calendar-settings.ts        → Leser der Einstellungen (Trim, readScope), Typen, Scope-Code-Regeln (sameCode, isLoadableScopeKey)
+  calendar-days.ts            → Kalenderschlüssel, Datumsformate, die Tage eines Feiertags (expandHolidayDays)
+  bridge-days.ts              → Wochenende je Land, Brückentag-Regel
+  holiday-names.ts            → Sprachregel, Brückentag-Namen
+  holiday-ids.ts              → toHolidayId, Abwahl-Regeln (substituteBases, currentExcludes), Gebiete eines Landes (countryAreas)
+  day-list.ts                 → beats, Tagesliste über das Drei-Jahres-Fenster (buildScopeDays → buildDayMap → addBridgeDays), welche
+                                Tage davon heute publiziert werden (publishedDays)
+  calendar-records.ts         → Kalenderliste: Leser, Schaden (listDamage), belegte Kennungen (takenIds), treeCalendars
+  calendar-naming.ts          → Kennungs-Slug, Standard-Kennung und -Name
+  calendar-folders.ts         → Ordner-Regel (planFolders, sharesRecording: was umzieht, was geht — Lauf und roter Kasten der
+                                Karte; ob ein Ziel frei ist, prüft der Umzugs-Master)
 src/lib/calendars.ts          → die Einstellungen von 0.20.x als erster Kalender (takenOverList), Kalender-Scope, Ordnername, gültige
                                 Kalender (ungültige oder doppelte Kennung → übersprungen und gewarnt)
 src/lib/calendar-tree.ts      → Kalenderordner (folder mit native.uid) gegen die Liste nach `planFolders`: Ordner ohne
