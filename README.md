@@ -165,8 +165,8 @@ Holidays that last several days (New Year holidays in Russia, Chuseok, Tết, Ei
 - Improved: Existing recordings continue after the update and after a folder is renamed.
 - Changed: If you record with the sql adapter, restart it once after the update.
 - New: Two settings decide what happens to a recorded datapoint when its calendar is deleted.
-- Improved: A calendar list in the settings that cannot be read now shows a notification in the admin.
-- Improved: An excluded holiday stays excluded when newer holiday data only changes the rule behind it.
+- New: The admin shows a notification when the calendar list in the settings cannot be read.
+- Improved: An excluded holiday stays excluded when newer holiday data only changes the rule behind it; if that is unclear, the log names it.
 - Changed: New holiday data now comes with an adapter update only.
 - Improved: Holiday data of date-holidays 3.40.1 — e.g. the Cook Islands' islands and Timaru and Buller in New Zealand now get their own holidays.
 - Changed: The holiday type "School holidays" is now called "Days off school".
