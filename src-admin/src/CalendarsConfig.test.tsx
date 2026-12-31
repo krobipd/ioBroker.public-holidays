@@ -323,6 +323,24 @@ describe("the calendar card writes through the real ConfigGeneric", () => {
     expect(written.nameAuto).toBe(true);
   });
 
+  it("the name field follows an automatic name to the new location", async () => {
+    const { container: el, writes } = await mount(
+      native(
+        calendar(
+          { country: "DE", state: "BY", region: "", typePublic: true, excludeHolidays: [] },
+          { name: "Germany · Bayern", nameAuto: true, id: "de-by-public" },
+        ),
+      ),
+    );
+    const field = byTestId(el, "cal-0-name") as HTMLInputElement;
+    expect(field.value).toBe("Germany · Bayern");
+    pickNextOption(picker(el, en.ph_hc_state_label)!);
+    await settle(100);
+
+    expect(field.value).not.toBe("Germany · Bayern");
+    expect(field.value).toBe(calendarsOf(writes[0])[0].name);
+  });
+
   it("an automatic name holds no holiday type", async () => {
     const { container: el, writes } = await mount(
       native(
@@ -404,6 +422,15 @@ describe("the calendar list", () => {
     calendar({ country: "AT", typeBank: true, excludeHolidays: [] }, { uid: "c2", name: "Two", id: "two" }),
   );
 
+  /**
+   * Which calendars of the list are open. A closed one keeps its fields on the page, so only this tells.
+   *
+   * @param el the mounted card
+   * @returns `aria-expanded` of each calendar, in list order
+   */
+  const openOnes = (el: HTMLElement): (string | null)[] =>
+    Array.from(el.querySelectorAll(".MuiAccordionSummary-root")).map(s => s.getAttribute("aria-expanded"));
+
   it("adds a calendar at the end as the card started out, with the standard name and id", async () => {
     const { container: el, writes } = await mount(two);
     click(byTestId(el, "cal-add")!);
@@ -421,8 +448,7 @@ describe("the calendar list", () => {
       id: "system-public",
       name: "System country",
     });
-    // the new calendar is open: its pickers are on the page
-    expect(byTestId(el, "cal-2-name")).not.toBeNull();
+    expect(openOnes(el)).toEqual(["false", "false", "true"]);
   });
 
   it("a new calendar never takes the uid of one deleted in the same edit", async () => {
@@ -444,6 +470,7 @@ describe("the calendar list", () => {
     expect(list.map(c => c.id)).toEqual(["one", "de-public", "two"]);
     expect(["c1", "c2", undefined]).not.toContain(list[1].uid);
     expect(list[1]).toMatchObject({ name: "One (copy)", nameAuto: false, country: "DE", typePublic: true });
+    expect(openOnes(el)).toEqual(["true", "true", "false"]);
   });
 
   it("deletes a calendar at once, without asking", async () => {
@@ -466,9 +493,7 @@ describe("the calendar list", () => {
     expect(calendarsOf(writes[0]).map(c => c.id)).toEqual(["two", "one"]);
     expect(calendarsOf(writes[0])[0]).toEqual(calendarsOf(two)[1]);
     // the open one stays the same calendar, not the same place
-    const isOpen = (i: number): string | null =>
-      byTestId(el, `cal-${i}`)!.querySelector(".MuiAccordionSummary-root")!.getAttribute("aria-expanded");
-    expect([isOpen(0), isOpen(1)]).toEqual(["true", "false"]);
+    expect(openOnes(el)).toEqual(["true", "false"]);
   });
 
   it("shows the folder and whose name it is", async () => {
@@ -669,6 +694,13 @@ describe("the box above the Save button", () => {
       en.ph_tree_moves.replace("%s", "public-holidays.0.one").replace("%s", "public-holidays.0.uno"),
     );
     expect(box).toContain(en.ph_tree_deleted.replace("%s", "public-holidays.0.two").replace("%s", "Two"));
+  });
+
+  it("names the folder of a deleted calendar when nothing else changes", async () => {
+    const { container: el } = await mount(native(calendarsOf(saved)[0]), undefined, { saved, component: TreeChanges });
+    expect(byTestId(el, "tree-changes")?.textContent ?? "").toContain(
+      en.ph_tree_deleted.replace("%s", "public-holidays.0.two").replace("%s", "Two"),
+    );
   });
 
   it("a damaged saved list: it says before saving that the folders outside the list go", async () => {

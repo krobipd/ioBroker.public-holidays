@@ -69,6 +69,12 @@ describe("the standard id", () => {
     );
   });
 
+  it("a region code of digits only takes the region's name (the municipalities of Guatemala)", () => {
+    expect(standardIdOf({ country: "GT", systemCountry: "", state: "1", region: "102", types: ["public"] }, hd)).toBe(
+      "gt-guatemala-santa-catarina-pinula-public",
+    );
+  });
+
   it("a calendar following the system country takes the areas of the system country", () => {
     expect(standardIdOf({ country: "", systemCountry: "AT", state: "6", region: "", types: ["public"] }, hd)).toBe(
       "system-steiermark-public",

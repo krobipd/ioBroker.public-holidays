@@ -58,6 +58,17 @@ describe("expandHolidayDays — every day a holiday covers (real date-holidays d
     expect(expandHolidayDays(h)).toEqual(["2026-03-20", "2026-03-21", "2026-03-22"]);
   });
 
+  it("a holiday from the eve that ends at noon: the day it ends on is none, the six hours before it are not added", () => {
+    // `1 Shawwal PT90H`, the rule TR carried before date-holidays shortened it to PT78H
+    const start = new Date("2026-03-19T18:00:00");
+    const end = new Date("2026-03-23T12:00:00");
+    expect(expandHolidayDays({ date: "2026-03-20 00:00:00 -0600", start, end })).toEqual([
+      "2026-03-20",
+      "2026-03-21",
+      "2026-03-22",
+    ]);
+  });
+
   it("IL Passover intermediate days `16 Nisan P5D` cover five days, not the eve", () => {
     const h = find(raws([2026], "IL"), x => x.rule === "16 Nisan P5D");
     expect(expandHolidayDays(h)).toEqual(["2026-04-03", "2026-04-04", "2026-04-05", "2026-04-06", "2026-04-07"]);
