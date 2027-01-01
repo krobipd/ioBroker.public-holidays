@@ -39,7 +39,7 @@
     "README.md"
   ],
   "dependencies": {
-    "@iobroker/adapter-core": "^3.6.0",
+    "@iobroker/adapter-core": "^4.0.0",
     "date-holidays": "^3.40.1"
   },
   "bundleDependencies": [
@@ -54,7 +54,7 @@
     "@iobroker/eslint-config": "^2.3.4",
     "@iobroker/testing": "^6.3.6",
     "@tsconfig/node22": "^22.0.5",
-    "@types/iobroker": "npm:@iobroker/types@^8.0.4",
+    "@types/iobroker": "npm:@iobroker/types@^8.0.5",
     "@types/node": "^22",
     "@vitest/coverage-v8": "^5.1.2",
     "iobroker-adapter-checks": "^0.44.2",

@@ -80,19 +80,6 @@
         "pl": "Instalacje zachowywały dane o świętach już obecne w systemie; aktualizacja przynosi teraz bieżące dane wraz z poprawionymi klasyfikacjami.",
         "uk": "Установки зберігали дані про свята, що вже були в системі; тепер оновлення приносить актуальні дані з виправленими класифікаціями.",
         "zh-cn": "以往安装会沿用系统上已有的假日数据；现在更新会一并带来最新数据，包括更正后的假日分类。"
-      },
-      "0.15.0": {
-        "en": "The settings card now shows what the adapter really reports when no holiday type is enabled, and channel and data point names are refreshed on existing installations.",
-        "de": "Die Einstellungskarte zeigt jetzt, was der Adapter bei abgeschalteten Feiertagstypen wirklich meldet, und Kanal- und Datenpunktnamen werden im Bestand aufgefrischt.",
-        "ru": "Карточка настроек теперь показывает, что адаптер действительно сообщает при отключённых типах праздников, а имена каналов и точек данных обновляются.",
-        "pt": "O cartão de definições mostra agora o que o adaptador realmente comunica sem tipos de feriado ativos, e os nomes de canais e pontos de dados são atualizados.",
-        "nl": "De instellingenkaart toont nu wat de adapter werkelijk meldt als geen feestdagtype actief is, en namen van kanalen en datapunten worden vernieuwd.",
-        "fr": "La carte de configuration montre désormais ce que l'adaptateur signale réellement sans type de jour férié actif, et les noms des canaux et points de données sont rafraîchis.",
-        "it": "La scheda impostazioni mostra ora ciò che l'adattatore riporta davvero senza tipi di festività attivi e i nomi di canali e punti dati vengono aggiornati.",
-        "es": "La tarjeta de ajustes muestra ahora lo que el adaptador informa realmente sin tipos de festivo activos, y se actualizan los nombres de canales y puntos de datos.",
-        "pl": "Karta ustawień pokazuje teraz, co adapter naprawdę zgłasza przy wyłączonych typach świąt, a nazwy kanałów i punktów danych są odświeżane.",
-        "uk": "Картка налаштувань тепер показує, що адаптер справді повідомляє за вимкнених типів свят, а назви каналів і точок даних оновлюються.",
-        "zh-cn": "未启用任何假日类型时，设置卡片现在显示适配器真正报告的内容，并刷新通道和数据点名称。"
       }
     },
     "messages": [
