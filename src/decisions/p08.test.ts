@@ -137,7 +137,7 @@ const SPELLINGS: [part: string, spelling: RegExp][] = [
  * @returns which of country, state and region it holds, and the letters and digits beside them
  */
 function madeOf(name: unknown): { parts: string[]; rest: string } {
-  let rest = String(name);
+  let rest = typeof name === "object" && name !== null ? String((name as Record<string, unknown>).de) : String(name);
   const parts: string[] = [];
   for (const [part, spelling] of SPELLINGS) {
     if (spelling.test(rest)) {

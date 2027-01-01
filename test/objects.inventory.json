@@ -2,7 +2,19 @@
   "public-holidays.0.de-by-public": {
     "type": "folder",
     "common": {
-      "name": "Germany · Bayern"
+      "name": {
+        "en": "Germany · Bayern",
+        "de": "Deutschland · Bayern",
+        "ru": "Германия · Bayern",
+        "pt": "Alemanha · Bayern",
+        "nl": "Duitsland · Bayern",
+        "fr": "Allemagne · Bayern",
+        "it": "Germania · Bayern",
+        "es": "Alemania · Bayern",
+        "pl": "Niemcy · Bayern",
+        "uk": "Німеччина · Bayern",
+        "zh-cn": "德国 · Bayern"
+      }
     },
     "native": {
       "uid": "c1"
@@ -26,6 +38,7 @@
         "zh-cn": "后天"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.dayAfterTomorrow"
   },
   "public-holidays.0.de-by-public.dayAfterTomorrow.isHoliday": {
@@ -63,6 +76,7 @@
         "zh-cn": "启用桥接日时，桥接日同样为真。"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.dayAfterTomorrow.isHoliday"
   },
   "public-holidays.0.de-by-public.dayAfterTomorrow.name": {
@@ -100,6 +114,7 @@
         "zh-cn": "非节日的日子为空。"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.dayAfterTomorrow.name"
   },
   "public-holidays.0.de-by-public.next": {
@@ -132,6 +147,7 @@
         "zh-cn": "下一个尚未到来的节日 — 落在今天的节日仍留在今天通道中。"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.next"
   },
   "public-holidays.0.de-by-public.next.date": {
@@ -169,6 +185,7 @@
         "zh-cn": "始终为 ISO 格式（YYYY-MM-DD），与 ioBroker 中设置的日期格式无关。"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.next.date"
   },
   "public-holidays.0.de-by-public.next.daysUntil": {
@@ -207,6 +224,7 @@
         "zh-cn": "0 表示没有找到下一个节日 — 真正的节日总是至少在一天之后。"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.next.daysUntil"
   },
   "public-holidays.0.de-by-public.next.isHoliday": {
@@ -244,6 +262,7 @@
         "zh-cn": "完全没有找到下一个节日时为假。"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.next.isHoliday"
   },
   "public-holidays.0.de-by-public.next.name": {
@@ -281,6 +300,7 @@
         "zh-cn": "尚未找到下一个节日时为空。"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.next.name"
   },
   "public-holidays.0.de-by-public.today": {
@@ -300,6 +320,7 @@
         "zh-cn": "今天"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.today"
   },
   "public-holidays.0.de-by-public.today.isHoliday": {
@@ -337,6 +358,7 @@
         "zh-cn": "启用桥接日时，桥接日同样为真。"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.today.isHoliday"
   },
   "public-holidays.0.de-by-public.today.name": {
@@ -374,6 +396,7 @@
         "zh-cn": "非节日的日子为空。"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.today.name"
   },
   "public-holidays.0.de-by-public.tomorrow": {
@@ -393,6 +416,7 @@
         "zh-cn": "明天"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.tomorrow"
   },
   "public-holidays.0.de-by-public.tomorrow.isHoliday": {
@@ -430,6 +454,7 @@
         "zh-cn": "启用桥接日时，桥接日同样为真。"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.tomorrow.isHoliday"
   },
   "public-holidays.0.de-by-public.tomorrow.name": {
@@ -467,6 +492,7 @@
         "zh-cn": "非节日的日子为空。"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.tomorrow.name"
   },
   "public-holidays.0.de-by-public.yesterday": {
@@ -486,6 +512,7 @@
         "zh-cn": "昨天"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.yesterday"
   },
   "public-holidays.0.de-by-public.yesterday.isHoliday": {
@@ -523,6 +550,7 @@
         "zh-cn": "启用桥接日时，桥接日同样为真。"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.yesterday.isHoliday"
   },
   "public-holidays.0.de-by-public.yesterday.name": {
@@ -560,6 +588,7 @@
         "zh-cn": "非节日的日子为空。"
       }
     },
+    "native": {},
     "_id": "public-holidays.0.de-by-public.yesterday.name"
   }
 }

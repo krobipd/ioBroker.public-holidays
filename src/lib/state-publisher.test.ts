@@ -139,6 +139,13 @@ describe("ensureCalendarObjects", () => {
     }
   });
 
+  it("gives each of the 17 objects a `native` — the object structure requires one (repochecker E3004)", async () => {
+    await ensureCalendarObjects(await adapter.known(), FOLDER);
+    for (const o of CALENDAR_OBJECTS) {
+      expect(adapter.objects[`${FOLDER.id}.${o.rel}`], o.rel).toHaveProperty("native", {});
+    }
+  });
+
   it("gives every state its full shape — the runtime is the only source of a calendar's objects", async () => {
     await ensureCalendarObjects(await adapter.known(), FOLDER);
     const daysUntil = adapter.objects[`${FOLDER.id}.next.daysUntil`] as { common: Record<string, unknown> };
@@ -171,6 +178,23 @@ describe("ensureCalendarObjects", () => {
     // js-controller writes an extendObject without comparing: an unconditional refresh wrote 17
     // unchanged objects (and sent 17 object-change events) on every daily run.
     await ensureCalendarObjects(await adapter.known(), FOLDER);
+    adapter.extendObject.mockClear();
+    await ensureCalendarObjects(await adapter.known(), FOLDER);
+    expect(adapter.extendObject).not.toHaveBeenCalled();
+  });
+
+  it("adds a missing `native` to the objects of an existing tree once — the run after it writes no object", async () => {
+    await ensureCalendarObjects(await adapter.known(), FOLDER);
+    const below = CALENDAR_OBJECTS.map(o => `${FOLDER.id}.${o.rel}`);
+    for (const id of below) {
+      delete (adapter.objects[id] as { native?: unknown }).native;
+    }
+    adapter.extendObject.mockClear();
+    await ensureCalendarObjects(await adapter.known(), FOLDER);
+    expect(adapter.extendObject.mock.calls.map(c => c[0] as string).sort()).toEqual([...below].sort());
+    for (const id of below) {
+      expect(adapter.objects[id], id).toHaveProperty("native", {});
+    }
     adapter.extendObject.mockClear();
     await ensureCalendarObjects(await adapter.known(), FOLDER);
     expect(adapter.extendObject).not.toHaveBeenCalled();

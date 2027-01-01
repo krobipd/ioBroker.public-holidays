@@ -1160,8 +1160,33 @@ describe("onReady — several calendars (multi-calendar)", () => {
       val: true,
       ack: true,
     });
-    // the folder carries the standard name in the system language (English without system.config)
-    expect(db.get("public-holidays.0.de-by-public-school")?.common?.name).toBe("Germany · Bayern");
+    // the folder carries the standard name in every language — the admin shows the reader's own
+    expect(db.get("public-holidays.0.de-by-public-school")?.common?.name).toMatchObject({
+      en: "Germany · Bayern",
+      de: "Deutschland · Bayern",
+    });
+  });
+
+  it("a folder that holds the automatic name as text gets it in every language once; the user's own name is text", async () => {
+    const calendar = { uid: "c1", id: "de-by-public", country: "DE", state: "BY", typePublic: true };
+    const folder = "public-holidays.0.de-by-public";
+    // as the card saves an automatic name: filled in, in the language of the page
+    const saved = { calendars: [{ ...calendar, name: "Deutschland · Bayern", nameAuto: true }] };
+    const first = setup({}, saved);
+    const db = first.stub.objects;
+    db.set(folder, { type: "folder", common: { name: "Deutschland · Bayern" }, native: { uid: "c1" } });
+    await first.internal.onReady();
+    expect(db.get(folder)?.common?.name).toMatchObject({ en: "Germany · Bayern", de: "Deutschland · Bayern" });
+
+    const again = setup({}, saved);
+    again.stub.objects = db;
+    await again.internal.onReady();
+    expect(again.stub.objectWrites).toBe(0);
+
+    const named = setup({}, { calendars: [{ ...calendar, name: "Oma Erna", nameAuto: false }] });
+    named.stub.objects = db;
+    await named.internal.onReady();
+    expect(db.get(folder)?.common?.name).toBe("Oma Erna");
   });
 
   it("removes the folder of a deleted calendar; a folder without a calendar uid stays", async () => {

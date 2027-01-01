@@ -1,5 +1,8 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  calendarFolderName,
   calendarName,
   calendarScope,
   hasLegacySettings,
@@ -110,6 +113,40 @@ describe("calendarName", () => {
     expect(calendarName({ name: "", country: "DE", state: "BY", typePublic: true }, "", "de")).toBe(
       "Deutschland · Bayern",
     );
+  });
+});
+
+describe("calendarFolderName", () => {
+  /** The languages of admin/i18n — every one of them goes into a translated object name. */
+  const languages = readdirSync(join(__dirname, "../../admin/i18n")).map(file => file.replace(".json", ""));
+  const bavaria = { country: "DE", state: "BY", typePublic: true };
+
+  it("an automatic name is a translation object in every language of the adapter", () => {
+    const name = calendarFolderName({ ...bavaria, name: "", nameAuto: true }, "") as Record<string, string>;
+    expect(Object.keys(name).sort()).toEqual([...languages].sort());
+    expect(name).toMatchObject({ en: "Germany · Bayern", de: "Deutschland · Bayern", fr: "Allemagne · Bayern" });
+  });
+
+  it("a calendar that follows the system country says so in every language", () => {
+    const name = calendarFolderName({ state: "BY", name: "", nameAuto: true }, "DE");
+    expect(name).toMatchObject({
+      en: "System country · Bayern",
+      de: "Systemland · Bayern",
+      "zh-cn": "系统国家 · Bayern",
+    });
+  });
+
+  it("the text the card stored for an automatic name does not count — the location does", () => {
+    const empty = calendarFolderName({ ...bavaria, name: "", nameAuto: true }, "");
+    expect(calendarFolderName({ ...bavaria, name: "Deutschland · Berlin", nameAuto: true }, "")).toEqual(empty);
+  });
+
+  it("the user's own name stays the text it is, an emptied one gives way to the location", () => {
+    expect(calendarFolderName({ ...bavaria, name: " Oma Erna ", nameAuto: false }, "")).toBe("Oma Erna");
+    expect(calendarFolderName({ ...bavaria, name: "Oma Erna" }, "")).toBe("Oma Erna");
+    expect(calendarFolderName({ ...bavaria, name: " ", nameAuto: false }, "")).toMatchObject({
+      en: "Germany · Bayern",
+    });
   });
 });
 

@@ -164,8 +164,8 @@ export const CALENDAR_CHANNELS: readonly string[] = CALENDAR_OBJECTS.filter(o =>
 export interface CalendarFolder {
   /** The folder id below the instance. */
   id: string;
-  /** The folder name. */
-  name: string;
+  /** The name the folder object carries — the user's text, or the automatic one in every language. */
+  name: ioBroker.StringOrTranslated;
   /** The calendar's uid ("" when the settings carry none, or one that another calendar holds too). */
   uid: string;
 }
@@ -239,7 +239,7 @@ export async function ensureCalendarObjects(
       name: tName(o.name),
       ...(o.desc ? { desc: tName(o.desc) } : {}),
     };
-    await known.extend(id, { type: o.type, common });
+    await known.extend(id, { type: o.type, common, native: {} });
   }
 }
 

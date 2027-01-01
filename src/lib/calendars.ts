@@ -143,19 +143,43 @@ export function takenOverList(current: unknown, calendar: Record<string, unknown
 }
 
 /**
- * The name a calendar's folder carries: the stored one, else — a calendar whose settings were never
- * saved from the card, the manifest default, the update's first calendar — the standard name in the
- * system language, built by the same function the card uses.
+ * The name of a calendar in one language: the stored one, else the standard name, built by the same
+ * function the card uses.
  *
  * @param settings the calendar record
  * @param systemCountry the system country's code
- * @param language the system language
- * @returns the folder name
+ * @param language the language
+ * @returns the name
  */
 export function calendarName(settings: Record<string, unknown>, systemCountry: string, language: string): string {
   return (
     readTrimmed(settings, "name") || standardNameOf(calendarScope(settings, systemCountry), language, new Holidays())
   );
+}
+
+/** The languages of an ioBroker translation object — the ones of admin/i18n. */
+const LANGUAGES: readonly ioBroker.Languages[] = ["en", "de", "ru", "pt", "nl", "fr", "it", "es", "pl", "uk", "zh-cn"];
+
+/**
+ * The name a calendar's folder object carries: the user's own name as text, an automatic one in every
+ * language, so the admin shows the reader's. The card stores an automatic name as text in the language
+ * of its page; that text never counts, the location does.
+ *
+ * @param settings the calendar record
+ * @param systemCountry the system country's code
+ * @returns the text, or the translation object
+ */
+export function calendarFolderName(
+  settings: Record<string, unknown>,
+  systemCountry: string,
+): ioBroker.StringOrTranslated {
+  const named = settings.nameAuto === true ? { ...settings, name: "" } : settings;
+  if (readTrimmed(named, "name")) {
+    return calendarName(named, systemCountry, "en");
+  }
+  return Object.fromEntries(
+    LANGUAGES.map(language => [language, calendarName(named, systemCountry, language)]),
+  ) as ioBroker.Translated;
 }
 
 /** Why a calendar of the list is not run. */

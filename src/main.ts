@@ -3,7 +3,7 @@ import { I18n } from "@iobroker/adapter-core";
 import { join } from "node:path";
 import { movedAway, openMoves, reconcileCalendarTree, touchesOpen } from "./lib/calendar-tree";
 import {
-  calendarName,
+  calendarFolderName,
   hasLegacySettings,
   legacyCalendar,
   legacyTakeover,
@@ -232,7 +232,7 @@ class PublicHolidaysAdapter extends utils.Adapter {
       const folders = calendars.map(c => ({
         id: c.id,
         uid: c.uid,
-        name: calendarName(c.settings, systemCountry, sysConfig.language),
+        name: calendarFolderName(c.settings, systemCountry),
       }));
 
       // The tree follows the list before anything is published: the folder of a deleted calendar
